@@ -1,0 +1,19 @@
+<script setup lang="ts">
+import {ref,computed} from 'vue'
+import {saveFile} from '../ui/save-file'
+import {Upload,Download,Archive} from 'lucide-vue-next'
+import {identifyLegacy,importNames,previewLegacy} from '../domain/legacy-import.mjs'
+const props=defineProps<{state:any,ready:boolean,commit:(fn:any)=>Promise<void>}>()
+const payload=ref<any>(null),type=ref(''),convert=ref(false),busy=ref(false),error=ref(''),notice=ref('')
+const canConvert=computed(()=>['finance','shopping','recycle','budget'].includes(type.value))
+const preview=computed(()=>{if(!payload.value)return null;try{return {...previewLegacy(props.state,JSON.parse(JSON.stringify(payload.value)),convert.value),error:''}}catch(e:any){return {error:e.message}}})
+async function select(ev:Event){const el=ev.target as HTMLInputElement;const f=el.files?.[0];el.value='';payload.value=null;error.value='';notice.value='';convert.value=false;if(!f)return;try{if(f.size>800000)throw Error('Arquivo acima de 800 KB. Preserve o original; a base desta versão tem limite de 800 KB.');const p=JSON.parse(await f.text());type.value=identifyLegacy(p);payload.value=p}catch(e:any){error.value=e.message}}
+async function apply(){if(busy.value||!props.ready||!payload.value||preview.value?.error)return;if(!confirm('Confirma a importação? Exporte um backup da central antes.'))return;busy.value=true;error.value='';try{const p=JSON.parse(JSON.stringify(payload.value));await props.commit((s:any)=>Object.assign(s,previewLegacy(s,p,convert.value).state));payload.value=null;notice.value='Importação salva. Os dados originais continuam disponíveis para exportação.'}catch(e:any){error.value=e.message}finally{busy.value=false}}
+async function download(r:any){if(busy.value)return;busy.value=true;error.value='';notice.value='';try{notice.value=await saveFile('backup-original-'+r.type+'.json','application/json',JSON.stringify(r.payload,null,2))}catch(e:any){error.value=e.message||'Falha na exportação.'}finally{busy.value=false}}
+</script>
+<template>
+<section class="panel"><h2><Archive :size="19"/> Importar aplicativos antigos</h2><p>Selecione um backup JSON de dados, não o ZIP do código. A importação histórica preserva o conteúdo original; a conversão de campos compatíveis é opcional e exige módulos vazios. Não cria despesas presumidas.</p><p>Quanto Sobra não exporta backup próprio; aceita apenas o JSON interno schema 9, caso já tenha sido obtido legitimamente. Não acessamos os dados privados do outro APK.</p><label>Arquivo JSON<input type="file" accept=".json,application/json" :disabled="!ready||busy" @change="select"/></label></section>
+<p v-if="error" class="error" role="alert">{{error}}</p><p v-if="notice" class="notice" role="status">{{notice}}</p>
+<section v-if="payload" class="panel"><h2>{{importNames[type]}}</h2><label v-if="canConvert" class="check"><input type="checkbox" v-model="convert" :disabled="busy"/> Converter campos compatíveis para o módulo ativo</label><p v-else>Somente arquivo histórico nesta versão.</p><p v-if="preview?.error" class="error">{{preview.error}}</p><template v-else-if="preview"><b>{{preview.count}} registros convertidos</b><p v-for="(n,i) in preview.notes" :key="i">{{n}}</p><button class="primary" :disabled="busy||!ready" @click="apply"><Upload/> Confirmar importação</button></template></section>
+<section class="panel"><h2>Arquivos históricos</h2><p>Incluídos no backup local completo. A sincronização está adiada.</p><article class="entry" v-for="r in state.legacyImports" :key="r.id"><div><b>{{importNames[r.type]}}</b><small>{{r.count}} registros convertidos · {{r.date.slice(0,10)}}</small></div><button class="icon-btn" aria-label="Exportar JSON original" :disabled="busy" @click="download(r)"><Download/></button></article><p v-if="!state.legacyImports.length">Nenhum arquivo importado.</p></section>
+</template>

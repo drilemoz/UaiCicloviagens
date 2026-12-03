@@ -1,4 +1,52 @@
+## 0.1.0-beta.1 (versionCode 19)
+
+- Estabilização: exportação nativa Android de backup, CSV financeiro, dados históricos e trajetos, com limite em bytes UTF-8; download web preservado.
+- Tratamento persistente de falha de abertura do banco e opção de tentar novamente, sem exibir saldo fictício ou sobrescrever dados.
+- Versão Android derivada dos metadados do pacote, validação de versionCode no CI e teste simulado de preparação idempotente.
+- Schema 14, ícone, SDK 36, APKs ARM 32/64 e universal, domínios e modo offline preservados. Online adiado. Beta de testes, sem compilação real confirmada.
+
+## 0.1.0-alpha.18 (versionCode 18)
+
+- Modularização das telas de orçamento, bicicleta, bagagem e formulários; extração de primitivas, regras de orçamento e comandos de formulário.
+- Correção de quantidades editáveis e filtros após restauração; fila de commits locais e redução de validação redundante.
+- Central de atualizações reconhece alpha, beta, rc e versões estáveis. Ajustes responsivos sem mudar a identidade.
+- Schema 14, SDK 36, ABIs, ícone, domínios e modo offline preservados. Próxima etapa: estabilização e testes reais.
+
+## 0.1.0-alpha.17
+
+- Backup local verificável, prévia e recuperação transacional.
+- Foto comprimida no diário, schema 14.
+- Lembretes locais e consulta manual de releases GitHub.
+- Conversão parcial do Quanto Sobra, sem inferir impostos ou duplicar despesas.
+- Online adiado; SDK 36, ícone e APKs ARM preservados.
+
 # Histórico
+
+## 0.1.0-alpha.16 (versionCode 16)
+- Serviço Android de GPS com notificação, fila SQLite local, importação em lotes e recuperação por arquivo; navegador continua em primeiro plano.
+- Esquema offline do trajeto e exportação GPX segmentada/JSON, via seletor Android ou navegador.
+- Limites: 40 mil pontos por trajeto, 50 mil amostras pendentes, 8 milhões de caracteres no snapshot. Schema 13 preservado.
+- Sincronização manual desativada na interface; infraestrutura piloto preservada, integração online adiada.
+- Próxima etapa: backup local, importação, notificações, fotos e atualizações.
+
+## 0.1.0-alpha.15 (versionCode 15)
+- Importação histórica dos cinco formatos JSON e conversão opcional parcial de três módulos, com prevenção de duplicidade e preservação de dados originais.
+- Registro GPS em primeiro plano, pausas, histórico, exportação e hodômetro opcional.
+- Componentes LegacyImport.vue e GpsTracks.vue, schema 13, permissões Android, 14 novos testes Node.
+- Próxima etapa: mapas, planejamento de rotas e autenticação.
+
+## 0.1.0-alpha.14 (versionCode 14)
+- Correções auditadas de lançamentos manuais, carteiras, contas pendentes e transferências; estornos históricos com validação dos vínculos e motivo obrigatório.
+- Reabertura de contas/compras não integradas, restauração de estoque de vendas, correção de combustível, suprimentos e manutenção quando consistente. Compras integradas bloqueadas.
+- CSV financeiro filtrado, transferências e contas; duplicação de listas com itens pendentes.
+- Schema 12, migração da alpha.13, ícone e workflow preservados; 12 testes novos.
+
+## 0.1.0-alpha.13 (versionCode 13)
+
+- Diário de viagem, cidades, acampamentos, acontecimentos, edição e pesquisa.
+- Integrações de compras concluídas com bagagem, combustível, alimentação/água e manutenção, sem novo lançamento financeiro.
+- Componente Journey.vue, migração schema 11 e 8 testes novos.
+- Próxima etapa: correções/estornos financeiros e recuperação dos recursos restantes dos aplicativos originais.
 
 ## 0.1.0-alpha.12 (versionCode 12)
 

@@ -1,0 +1,5 @@
+// UTF-8 BOM, semicolon CSV; protect text cells against spreadsheet formula injection.
+function cell(v){let t=String(v??'');if(typeof v==='string'&&/^[\s]*[=+\-@\t\r\n]/.test(t))t="'"+t;return '"'+t.replaceAll('"','""')+'"'}
+export function csv(rows){return '\uFEFF'+rows.map(row=>row.map(cell).join(';')).join('\r\n')+'\r\n'}
+const brl=n=>(n/100).toFixed(2).replace('.',',')
+export function financeCSV(s,type,entries=s.ledger){const account=k=>s.accounts.find(x=>x.id===k)?.name??k;if(type==='ledger')return csv([['ID','Data','Tipo','Descrição','Carteira','Categoria','Valor (R$)','Origem'],...entries.map(x=>[x.id,x.date,x.kind==='income'?'Receita':'Despesa',x.label,account(x.account),x.category,brl(x.amount),x.source])]);if(type==='transfers')return csv([['ID','Data','Origem','Destino','Valor (R$)','Observação'],...s.transfers.map(x=>[x.id,x.date,account(x.from),account(x.to),brl(x.amount),x.note])]);if(type==='bills')return csv([['ID','Vencimento','Nome','Categoria','Valor (R$)','Situação'],...s.bills.map(x=>[x.id,x.due,x.name,x.category,brl(x.amount),x.paid?'Paga':'Pendente'])]);throw Error('Exportação inválida.')}

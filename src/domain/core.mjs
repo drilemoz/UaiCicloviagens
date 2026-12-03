@@ -1,20 +1,14 @@
 import { quantityToKg, calculateMaterialValue, calculateRequiredQuantity } from '../legacy/recycling.js'
 export { calculateRequiredQuantity }
-import {validateResources} from './resources.mjs'
-export const VERSION='0.1.0-alpha.12'
-export const money=n=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(n/100)
-export const day=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
-export const id=()=>globalThis.crypto.randomUUID()
-export function number(raw, decimals=2){
- let s=String(raw??'').trim(); if(!s)throw Error('Informe um valor.')
- if(s.includes(',')){if(!/^\d+(?:\.\d{3})*(?:,\d+)?$/.test(s))throw Error('Número inválido.');s=s.replaceAll('.','').replace(',','.')}
- else if(/^\d{1,3}(?:\.\d{3})+$/.test(s)&&decimals!==3)s=s.replaceAll('.','')
- if(!new RegExp(`^\\d+(?:\\.\\d{1,${decimals}})?$`).test(s))throw Error('Número inválido ou casas decimais em excesso.')
- const n=Number(s); if(!Number.isFinite(n)||n>1e7)throw Error('Valor fora do limite.');return n
-}
-export const cents=raw=>Math.round(number(raw)*100)
-export function positive(n){if(!Number.isFinite(n)||n<=0)throw Error('O valor deve ser maior que zero.');return n}
-export function fresh(){return {schema:10,settings:{gearLimits:{},campDaily:{gas:0,ethanol:0},daily:2000,dark:false,budgetReserve:0,budgetWorkDays:22},accounts:[{id:"main",name:"Carteira principal",opening:0,reserve:false}],transfers:[],bills:[],ledger:[],materials:[],buyers:[],priceHistory:[],recyclingGoals:[],collections:[],sales:[],budget:[],purchases:[],shoppingLists:[],catalog:[],shoppingPrices:[],fuels:[],campFuel:[],trips:[],stages:[],routes:[],bike:[],bikeReadings:[],bikeParts:[],bikeServices:[],gear:[],gearItems:[],energy:[],energyDevices:[],supplies:[],supplyMoves:[]}}
+import {validateResources,recordSupply} from './resources.mjs'
+import {validateTracks,trackMeters,finishTrack} from './tracks.mjs'
+import {validateLegacyImports} from './legacy-import.mjs'
+import {validateJournal} from './journal.mjs'
+import {day,id,str,integer,validDate,dated,positive} from './primitives.mjs'
+export {VERSION,money,day,id,number,cents,positive,editableNumber} from './primitives.mjs'
+import {validBudget,budgetReport} from './budget.mjs'
+export {budgetPeriods,budgetBuckets,monthDays,monthly,saveBudget,budgetReport,budgetTotal,budgetProjection} from './budget.mjs'
+export function fresh(){return {schema:14,settings:{gearLimits:{},campDaily:{gas:0,ethanol:0},daily:2000,dark:false,budgetReserve:0,budgetWorkDays:22},accounts:[{id:"main",name:"Carteira principal",opening:0,reserve:false}],transfers:[],bills:[],ledger:[],materials:[],buyers:[],priceHistory:[],recyclingGoals:[],collections:[],sales:[],budget:[],purchases:[],shoppingLists:[],catalog:[],shoppingPrices:[],fuels:[],campFuel:[],trips:[],stages:[],routes:[],bike:[],bikeReadings:[],bikeParts:[],bikeServices:[],gear:[],gearItems:[],energy:[],energyDevices:[],supplies:[],supplyMoves:[],journal:[],purchaseLinks:[],corrections:[],tracks:[],legacyImports:[]}}
 export function addLedger(s,{kind,amount,label,source='',date=day(),key=id(),account='main',category='Outros'}){
  if(!s.accounts.some(x=>x.id===account)||!validDate(date)||!str(category)||!['income','expense'].includes(kind)||!Number.isSafeInteger(amount)||amount<=0||!label.trim())throw Error('Lançamento inválido.')
  if(s.ledger.some(x=>x.id===key||(source&&x.source===source)))throw Error('Lançamento já registrado.')
@@ -42,18 +36,6 @@ export function sell(s,materialId,grams,received,key=id(),account="main",{buyer=
  addLedger(s,{kind:'income',amount:received,label:`Venda: ${m.name}`,source:`sale:${key}`,account,date,category:"Reciclagem"})
  s.sales.push({id:key,material:materialId,grams,received,date,buyer,goal})
 }
-export const budgetPeriods={monthly:'Mensal',weekly:'Semanal (média)',annual:'Anual (rateio)',daily:'Diária (todos os dias)',workdays:'Por dia trabalhado'}
-export const budgetBuckets={cash:'Dinheiro',market:'Mercado / VA',meals:'Refeições / VR'}
-export function monthDays(month=day().slice(0,7)){if(!/^\d{4}-\d{2}$/.test(month)||!validDate(month+'-01'))throw Error('Mês inválido.');return new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5)),0)).getUTCDate()}
-export function monthly(x,month=day().slice(0,7),workDays=22){const net=x.amount-(x.deduction??0);const times=x.times??1;return x.period==='weekly'?Math.round(net*52/12):x.period==='annual'?Math.round(net/12):Math.round(net*times*(x.period==='daily'?monthDays(month):x.period==='workdays'?Math.min(workDays,monthDays(month)):1))}
-function validBudget(x){return str(x.name)&&integer(x.amount,1)&&['income','expense','benefit'].includes(x.kind)&&Object.hasOwn(budgetPeriods,x.period)&&str(x.category??'Outros')&&Object.hasOwn(budgetBuckets,x.bucket??'cash')&&(x.kind==='benefit'?(x.bucket==='market'||x.bucket==='meals'):x.kind==='income'?(x.bucket??'cash')==='cash':true)&&integer(x.deduction??0)&&(x.deduction??0)<=x.amount&&(x.kind==='income'||!(x.deduction??0))&&integer(x.times??1,1)&&(x.times??1)<=31&&((x.kind==='expense'&&['daily','workdays'].includes(x.period))||(x.times??1)===1)}
-export function saveBudget(s,{key=id(),name,amount,kind,period,category='Outros',bucket='cash',deduction=0,times=1}){const x={id:key,name:String(name).trim(),amount,kind,period,category,bucket,deduction,times};if(!validBudget(x)||!str(key))throw Error('Item de orçamento inválido. Confira valores, descontos e frequência.');const i=s.budget.findIndex(y=>y.id===key);if(i<0)s.budget.push(x);else s.budget[i]=x}
-export function budgetReport(s,month=day().slice(0,7)){
- const workDays=s.settings.budgetWorkDays??22;monthDays(month);let income=0,expenses=0;const benefits={market:0,meals:0},eligible={market:0,meals:0};const categories=new Map();for(const x of s.budget){const v=monthly(x,month,workDays),bucket=x.bucket??'cash';if(x.kind==='income')income+=v;else if(x.kind==='benefit')benefits[bucket]+=v;else{expenses+=v;if(bucket!=='cash')eligible[bucket]+=v;const cat=x.category??'Outros';categories.set(cat,(categories.get(cat)||0)+v)}}
- const covered={market:Math.min(eligible.market,benefits.market),meals:Math.min(eligible.meals,benefits.meals)};const coverage=covered.market+covered.meals;const cashExpenses=expenses-coverage;const reserve=s.settings.budgetReserve??0;const net=income-cashExpenses;const remaining=net-reserve;const unusedBenefits=benefits.market+benefits.meals-coverage;if(![income,expenses,cashExpenses,remaining,unusedBenefits].every(Number.isSafeInteger))throw Error('Orçamento fora do limite de cálculo.');return {income,expenses,cashExpenses,benefits,covered,coverage,unusedBenefits,reserve,net,remaining,categories:[...categories].sort((a,b)=>b[1]-a[1])}
-}
-export function budgetTotal(s){return budgetReport(s).remaining}
-export function budgetProjection(s,month,months){if(![3,6,12].includes(months))throw Error('Horizonte inválido.');monthDays(month);let total=0;const [y,m]=month.split('-').map(Number);for(let i=0;i<months;i++){const offset=m-1+i;const next=`${String(y+Math.floor(offset/12)).padStart(4,'0')}-${String(offset%12+1).padStart(2,'0')}`;total+=budgetReport(s,next).remaining}if(!Number.isSafeInteger(total))throw Error('Projeção fora do limite.');return total}
 export const shoppingUnits=['un','kg','L','pacote','cartucho']
 export function purchaseTotal(x){return Math.round(x.qty*x.unit)}
 const norm=x=>x.trim().toLocaleLowerCase('pt-BR')
@@ -105,14 +87,11 @@ export function campReport(s,type,date=day()){
  if(!Object.hasOwn(campTypes,type)||!validDate(date))throw Error('Combustível ou data inválida.');
  const rows=orderedCamp(s.campFuel.filter(x=>x.type===type&&x.date<=date)),stock=campBalance(rows),daily=s.settings.campDaily[type];
  const start=new Date(date+'T00:00:00Z');start.setUTCDate(start.getUTCDate()-6);const recent=rows.filter(x=>x.kind==='use'&&x.date>=start.toISOString().slice(0,10));
- const used7=recent.reduce((a,x)=>a+x.qty,0),last=rows.filter(x=>x.kind==='purchase').at(-1),unitPrice=last?last.amount/last.qty*1000:null;
- return {stock,daily,used7,average7:used7/7,days:daily?stock/daily:null,unitPrice,dailyCost:daily&&last?Math.round(last.amount/last.qty*daily):null,priceDate:last?.date??null,spent:rows.filter(x=>x.kind==='purchase'&&x.date.startsWith(date.slice(0,7)+'-')).reduce((a,x)=>a+x.amount,0)}
+ const paid=rows.map(x=>({...x,amount:x.kind==='purchase'?x.amount:linkedPurchaseAmount(s,'fuel',x.id)})).filter(x=>x.amount>0);
+ const used7=recent.reduce((a,x)=>a+x.qty,0),last=paid.at(-1),unitPrice=last?last.amount/last.qty*1000:null;
+ return {stock,daily,used7,average7:used7/7,days:daily?stock/daily:null,unitPrice,dailyCost:daily&&last?Math.round(last.amount/last.qty*daily):null,priceDate:last?.date??null,spent:paid.filter(x=>x.date.startsWith(date.slice(0,7)+'-')).reduce((a,x)=>a+x.amount,0)}
 }
-const lists=['accounts','transfers','bills','ledger','materials','buyers','priceHistory','recyclingGoals','collections','sales','budget','purchases','shoppingLists','catalog','shoppingPrices','fuels','campFuel','trips','stages','routes','bike','bikeReadings','bikeParts','bikeServices','gear','gearItems','energy','energyDevices','supplies','supplyMoves']
-const integer=(x,min=0)=>Number.isSafeInteger(x)&&x>=min&&x<=1e12
-const str=x=>typeof x==='string'&&x.length>0&&x.length<=300
-const validDate=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&!Number.isNaN(Date.parse(x))&&new Date(x).toISOString().slice(0,10)===x
-const dated=x=>validDate(x.date)
+const lists=['accounts','transfers','bills','ledger','materials','buyers','priceHistory','recyclingGoals','collections','sales','budget','purchases','shoppingLists','catalog','shoppingPrices','fuels','campFuel','trips','stages','routes','bike','bikeReadings','bikeParts','bikeServices','gear','gearItems','energy','energyDevices','supplies','supplyMoves','journal','purchaseLinks','corrections','tracks','legacyImports']
 // Upgrade only genuine schema-1 snapshots; preserve all historical IDs and amounts.
 export function migrate(s){
  if(s?.schema===1){
@@ -127,6 +106,10 @@ export function migrate(s){
  if(s?.schema===7)s={...s,schema:8,bikeReadings:[],bikeParts:[],bikeServices:[]}
  if(s?.schema===8)s={...s,schema:9,settings:{...s.settings,gearLimits:{}},gearItems:[]}
  if(s?.schema===9)s={...s,schema:10,energyDevices:[],supplies:[],supplyMoves:[]}
+ if(s?.schema===10)s={...s,schema:11,journal:[],purchaseLinks:[]}
+ if(s?.schema===11)s={...s,schema:12,corrections:[]}
+ if(s?.schema===12)s={...s,schema:13,tracks:[],legacyImports:[]}
+ if(s?.schema===13)s={...s,schema:14,journal:Array.isArray(s.journal)?s.journal.map(x=>({...x,photo:x.photo??''})):s.journal}
  return s
 }
 export function accountBalances(s){
@@ -196,7 +179,7 @@ export function saveStage(s,{key=id(),trip,from,to,distance,days=0,extra=0,note=
 }
 export function moveStage(s,key,delta){if(![-1,1].includes(delta))throw Error('Movimento inválido.');const i=s.stages.findIndex(x=>x.id===key);if(i<0)throw Error('Etapa inexistente.');const same=s.stages.map((x,j)=>({x,j})).filter(v=>v.x.trip===s.stages[i].trip);const next=same[same.findIndex(v=>v.j===i)+delta];if(next)[s.stages[i],s.stages[next.j]]=[s.stages[next.j],s.stages[i]]}
 export function completeStage(s,key,done,date=day()){const x=s.stages.find(x=>x.id===key);if(!x||typeof done!=='boolean'||done&&!validDate(date))throw Error('Etapa ou data inválida.');x.status=done?'done':'planned';x.completed=done?date:''}
-export function deleteTrip(s,key){if(s.stages.some(x=>x.trip===key))throw Error('Exclua as etapas antes de excluir a viagem.');s.trips=s.trips.filter(x=>x.id!==key)}
+export function deleteTrip(s,key){if(s.tracks.some(t=>t.trip===key))throw Error('Viagem vinculada a trajetos GPS.');if(s.stages.some(x=>x.trip===key))throw Error('Exclua as etapas antes de excluir a viagem.');s.trips=s.trips.filter(x=>x.id!==key)}
 export function tripReport(s,key){const trip=s.trips.find(x=>x.id===key);if(!trip)return null;let distance=0,days=0,cost=0,doneDistance=0,remainingCost=0,remainingDays=0,doneCount=0;const stages=s.stages.filter(x=>x.trip===key).map(x=>{const duration=x.days||Math.ceil(x.distance/trip.pace),estimate=duration*trip.daily+x.extra;distance+=x.distance;days+=duration;cost+=estimate;if(x.status==='done'){doneDistance+=x.distance;doneCount++}else{remainingCost+=estimate;remainingDays+=duration}return {...x,duration,estimate}});if(![distance,days,cost,remainingCost].every(Number.isSafeInteger))throw Error('Planejamento fora do limite.');let arrival=null;if(trip.start&&days){const d=new Date(trip.start+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+days-1);if(Number.isFinite(+d)&&d.getUTCFullYear()<=9999)arrival=d.toISOString().slice(0,10)}return {distance,days,cost,doneDistance,remainingCost,remainingDays,doneCount,stages,arrival,gap:Math.max(0,remainingCost-Math.max(0,summary(s).balance))}}
 
 // Bicycle: manually measured cumulative odometer, never inferred from planned routes.
@@ -228,7 +211,7 @@ export function gearReport(s){
 
 export function validate(s){
  s=migrate(s);
- if(!s||s.schema!==10||!s.settings||!integer(s.settings.daily)||typeof s.settings.dark!=='boolean'||!integer(s.settings.budgetReserve)||!integer(s.settings.budgetWorkDays)||s.settings.budgetWorkDays>31)throw Error('Backup incompatível.')
+ if(!s||s.schema!==14||!s.settings||!integer(s.settings.daily)||typeof s.settings.dark!=='boolean'||!integer(s.settings.budgetReserve)||!integer(s.settings.budgetWorkDays)||s.settings.budgetWorkDays>31)throw Error('Backup incompatível.')
  for(const l of lists){if(!Array.isArray(s[l])||s[l].length>20000||s[l].some(x=>!x||!str(x.id))||new Set(s[l].map(x=>x.id)).size!==s[l].length)throw Error('Registros inválidos: '+l)}
  if(!s.accounts.some(x=>x.id==='main'&&!x.reserve)||s.accounts.some(x=>!str(x.name)||x.name.length>50||!Number.isSafeInteger(x.opening)||!integer(Math.abs(x.opening))||typeof x.reserve!=='boolean')||new Set(s.accounts.map(x=>x.name.toLocaleLowerCase('pt-BR'))).size!==s.accounts.length)throw Error('Carteiras inválidas.')
  const accounts=new Set(s.accounts.map(x=>x.id));
@@ -244,7 +227,7 @@ export function validate(s){
  if(s.recyclingGoals.some(x=>!str(x.name)||!materialIds.has(x.material)||!integer(x.target,1)||!dated(x)))throw Error('Metas inválidas.')
  if(s.sales.some(x=>typeof x.buyer!=='string'&&x.buyer!==undefined||x.buyer&&!buyerIds.has(x.buyer)||typeof x.goal!=='string'&&x.goal!==undefined||x.goal&&goals.get(x.goal)?.material!==x.material))throw Error('Vínculo de venda inválido.')
  if(s.collections.some(x=>!s.materials.some(m=>m.id===x.material)||!integer(x.grams,1)||!dated(x)||!integer(x.estimated)))throw Error('Coletas inválidas.')
- if(s.sales.some(x=>!s.materials.some(m=>m.id===x.material)||!integer(x.grams,1)||!integer(x.received,1)||!dated(x)||!s.ledger.some(y=>y.source===`sale:${x.id}`&&y.kind==='income'&&y.amount===x.received))||s.materials.some(x=>stock(s,x.id)<0))throw Error('Vendas inválidas.')
+ if(s.sales.some(x=>!s.materials.some(m=>m.id===x.material)||!integer(x.grams,1)||!integer(x.received,1)||!dated(x)||!s.ledger.some(y=>y.source===`sale:${x.id}`&&y.kind==='income'&&y.amount===x.received))||s.materials.some(x=>stock(s,x.id)<0)||s.ledger.some(x=>x.source.startsWith('sale:')&&!s.sales.some(y=>x.source==='sale:'+y.id)))throw Error('Vendas inválidas.')
  if(s.budget.some(x=>!validBudget(x)))throw Error('Orçamento inválido.');budgetReport(s)
  if(s.shoppingLists.some(x=>!str(x.name)||!integer(x.budget)||!optionalText(x.market)))throw Error('Listas inválidas.')
  if(s.catalog.some(x=>!str(x.name)||!str(x.category)||!shoppingUnits.includes(x.measure)||!integer(x.unit)||(x.target!==null&&!integer(x.target,1))||!optionalText(x.barcode)||typeof x.favorite!=='boolean'))throw Error('Catálogo inválido.')
@@ -263,6 +246,52 @@ export function validate(s){
  if(!s.settings.gearLimits||typeof s.settings.gearLimits!=='object'||Array.isArray(s.settings.gearLimits)||Object.entries(s.settings.gearLimits).some(([k,v])=>!Object.hasOwn(gearLocations,k)||k==='unassigned'||!integer(v,1)||v>100000000)||s.gearItems.some(x=>!gearValid(x)))throw Error('Bagagem inválida.');gearReport(s)
  for(const l of ['routes','bike','gear','energy'])if(s[l].some(x=>!str(x.name)||typeof x.note!=='string'||!Number.isFinite(x.value)||x.value<0||!dated(x)))throw Error('Registro inválido: '+l)
  validateResources(s)
- if(JSON.stringify(s).length>800000)throw Error('Base excede limite desta versão; exporte um backup.')
+ validateJournal(s)
+ validatePurchaseLinks(s)
+ validateCorrections(s)
+ validateTracks(s)
+ validateLegacyImports(s)
+ if(JSON.stringify(s).length>8000000)throw Error('Base excede limite desta versão; exporte um backup.')
  return s
 }
+
+// One completed purchase may be assigned once. Reuse the original ledger, never post another expense.
+export const linkTypes={gear:'Bagagem',fuel:'Combustível',supply:'Alimentação / água',service:'Manutenção'}
+export function linkPurchase(s,{purchase,type,key=id(),qty,resource='',location='unassigned',meters,date=day()}){
+ const p=s.purchases.find(x=>x.id===purchase&&x.done);if(!p||!Object.hasOwn(linkTypes,type)||!str(key)||s.purchaseLinks.some(x=>x.id===key||x.purchase===purchase))throw Error('Compra inexistente, pendente ou já integrada.');
+ const note=('Compra vinculada: '+p.name).slice(0,300);const target=key;
+ if(type==='gear'){if(s.gearItems.some(x=>x.id===target))throw Error('Registro duplicado.');saveGear(s,{key:target,name:p.name,qty,location,date:p.date,note});}
+ else if(type==='fuel'){recordCampFuel(s,{key:target,type:resource,kind:'stock',qty,date:p.date,note});}
+ else if(type==='supply'){recordSupply(s,{id:target,item:resource,kind:'stock',qty,amount:0,date:p.date,note},addLedger);}
+ else {if(date<p.date)throw Error('A instalação não pode anteceder a compra.');recordBikeService(s,{key:target,component:resource,kind:'replace',meters,date,amount:p.actual,charged:false,note});}
+ s.purchaseLinks.push({id:key,purchase,type,target});
+}
+export function linkedPurchaseAmount(s,type,target){const link=s.purchaseLinks.find(x=>x.type===type&&x.target===target);return link?s.purchases.find(x=>x.id===link.purchase)?.actual??0:0}
+export function validatePurchaseLinks(s){const seen=new Set(),targets=new Set();for(const x of s.purchaseLinks){const p=s.purchases.find(y=>y.id===x.purchase&&y.done);const k=x.type+':'+x.target;if(!p||!Object.hasOwn(linkTypes,x.type)||!str(x.target)||seen.has(x.purchase)||targets.has(k))throw Error('Integração de compra duplicada ou inválida.');seen.add(x.purchase);targets.add(k);const row=({gear:s.gearItems,fuel:s.campFuel,supply:s.supplyMoves,service:s.bikeServices}[x.type]).find(y=>y.id===x.target);if(!row||(x.type==='fuel'||x.type==='supply')&&(row.kind!=='stock'||row.date!==p.date)||(x.type==='service'&&(row.charged||row.amount!==p.actual||row.date<p.date)))throw Error('Registro integrado não pode ser removido ou desvinculado isoladamente.');}}
+
+// Historical correction of a mistaken record, not a new cash refund.
+function validateCorrections(s){for(const x of s.corrections){if(!['edit','cancel'].includes(x.action)||!['ledger','transfers','accounts','bills'].includes(x.collection)||!str(x.target)||!str(x.reason)||!dated(x)||!x.before||x.before.id!==x.target||typeof x.before!=='object'||(x.action==='edit'?(!x.after||x.after.id!==x.target):x.after!==null))throw Error('Histórico de correções inválido.')}}
+function corrected(s,collection,key,reason,action,change,{date=day(),auditId=id()}={}){
+ reason=String(reason??'').trim();if(!str(reason)||!validDate(date)||!str(auditId)||s.corrections.some(x=>x.id===auditId))throw Error('Informe um motivo válido para a correção.');
+ const draft=JSON.parse(JSON.stringify(s)),before=draft[collection].find(x=>x.id===key);if(!before)throw Error('Registro inexistente.');const snapshot=JSON.parse(JSON.stringify(before));const related=change(draft,before)??null;
+ const after=action==='edit'?draft[collection].find(x=>x.id===key):null;draft.corrections.push({id:auditId,collection,target:key,reason,action,date,before:snapshot,after:after?JSON.parse(JSON.stringify(after)):null,related});Object.assign(s,validate(draft));
+}
+export function editLedger(s,key,fields,reason,options){corrected(s,'ledger',key,reason,'edit',(d,x)=>{if(x.source)throw Error('Edite registros integrados no módulo de origem.');const i=d.ledger.indexOf(x);d.ledger.splice(i,1);addLedger(d,{...fields,key,source:''});d.ledger.splice(i,0,d.ledger.pop())},options)}
+export function cancelLedger(s,key,reason,options){corrected(s,'ledger',key,reason,'cancel',(d,x)=>{
+ const [prefix,...rest]=x.source.split(':'),target=rest.join(':');let related=null;
+ const take=(list,predicate)=>{const found=d[list].filter(predicate);d[list]=d[list].filter(y=>!predicate(y));return found};
+ if(prefix==='bill'){const b=d.bills.find(y=>y.id===target);if(!b?.paid)throw Error('Conta sem pagamento.');related={bill:{...b}};b.paid=false}
+ else if(prefix==='sale'){related={sales:take('sales',y=>y.id===target)};if(!related.sales.length)throw Error('Venda inexistente.')}
+ else if(prefix==='purchase'){if(d.purchaseLinks.some(y=>y.purchase===target))throw Error('Compra já integrada: não é possível estornar isoladamente.');const p=d.purchases.find(y=>y.id===target&&y.done);if(!p)throw Error('Compra inexistente.');related={purchase:{...p},prices:take('shoppingPrices',y=>y.purchase===target)};p.done=false;delete p.actual;delete p.actualQty;delete p.date}
+ else if(prefix==='fuel'){related={fuels:take('fuels',y=>y.id===target),campFuel:take('campFuel',y=>y.id===target)};if(!related.fuels.length)throw Error('Combustível inexistente.')}
+ else if(prefix==='supply'){related={supplyMoves:take('supplyMoves',y=>y.id===target)};if(!related.supplyMoves.length)throw Error('Suprimento inexistente.')}
+ else if(prefix==='bike-service'){related={bikeServices:take('bikeServices',y=>y.id===target)};if(!related.bikeServices.length)throw Error('Manutenção inexistente.')}
+ else if(x.source)throw Error('Origem não suportada para estorno.');
+ d.ledger=d.ledger.filter(y=>y.id!==key);return related;
+ },options)}
+export function cancelTransfer(s,key,reason,options){corrected(s,'transfers',key,reason,'cancel',(d,x)=>{d.transfers=d.transfers.filter(y=>y.id!==key)},options)}
+export function editAccount(s,key,{name,opening,reserve},reason,options){corrected(s,'accounts',key,reason,'edit',(d,x)=>{Object.assign(x,{name:String(name).trim(),opening,reserve})},options)}
+export function editBill(s,key,{name,amount,due,category},reason,options){corrected(s,'bills',key,reason,'edit',(d,x)=>{if(x.paid)throw Error('Estorne o pagamento incorreto antes de editar.');Object.assign(x,{name:String(name).trim(),amount,due,category})},options)}
+export function duplicateShoppingList(s,source,name){const old=s.shoppingLists.find(x=>x.id===source);if(!old)throw Error('Lista inexistente.');const d=JSON.parse(JSON.stringify(s));saveShoppingList(d,{name,budget:old.budget,market:old.market});const newName=String(name).trim();for(const x of s.purchases.filter(x=>x.list===old.name))savePurchase(d,{name:x.name,list:newName,qty:x.qty,unit:x.unit,measure:x.measure,category:x.category,product:x.product,market:x.market});Object.assign(s,validate(d));}
+
+export function closeGpsTrack(s,key,apply=false,date=day(),time=Date.now()){const t=s.tracks.find(x=>x.id===key&&!x.finished);if(!t)throw Error("Trajeto encerrado.");const m=trackMeters(t);if(apply&&m>0&&bikeOdometer(s)!==t.baseMeters)throw Error("Hodômetro alterado durante o trajeto. Finalize sem somar para evitar duplicação.");if(!Number.isSafeInteger(time)||time<t.time||time<(t.points.at(-1)?.time??0))throw Error("Encerramento inválido.");if(apply&&m>0){const reading="gps:"+key;addBikeReading(s,{key:reading,meters:t.baseMeters+m,date,note:"GPS: "+t.name});t.reading=reading;}finishTrack(s,key,time);return m}

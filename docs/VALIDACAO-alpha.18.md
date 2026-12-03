@@ -1,0 +1,9 @@
+# Validação — alpha.18
+
+- Base exclusiva: UaiCicloviagem-v0.1.0-alpha.17-source.zip. 114 testes Node na base; 119 testes Node nesta entrega (5 novos). 3 testes Python simulados de empacotamento aprovados. Nenhum APK real foi produzido.
+- Transpilação sintática dos scripts TypeScript e dos blocos script setup dos SFCs, conferência estrutural das tags, `node --check` dos módulos do domínio e scripts, YAML do workflow verificado. Essas verificações não substituem o compilador Vue, a compilação Gradle, os testes de interface nem testes de IndexedDB no aparelho.
+- Correções: quantidades de compras com separadores de milhar; filtros com referências removidas na restauração; atualização para beta/rc/estável; fila serial de escritas locais; validação redundante de snapshot anterior retirada da gravação comum. A proteção de versão entre abas continua ativa; checkpoints continuam validados. Não foram medidos ganhos de tempo de execução ou memória.
+- Versão 0.1.0-alpha.18, versionCode 18, schema 14 e SDK 36. Ícone, identificador, domínios, configuração de assinatura e publicação dos três APKs mantidos. Nenhuma ativação de API/sincronização.
+- `npm install --offline` falhou com ENOTCACHED para @capacitor/android e `npm ping` falhou com EAI_AGAIN. Sem dependências, não foi possível rodar o build real web/Android, gerar lockfile ou validar visualmente a versão. O workflow deverá confirmar. Recomenda-se executar a compilação antes de migrar para beta.
+- Pendências offline anteriores: cartografia offline, importação integral dos backups antigos, avisos Android em segundo plano, instalação automática de APK, GPS nativo real e limites finitos de armazenamento. Backups sem criptografia. Não houve ampliação desse escopo.
+- Próxima etapa: estabilização e correções, testes no Android e navegador, modo avião, migração, backups, GPS e atualização assinada. Online adiado.

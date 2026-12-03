@@ -68,11 +68,13 @@ jobs:
           VERSION: ${{ steps.meta.outputs.version }}
           VARIANT: ${{ steps.apk.outputs.variant }}
         run: |
+          EXPECTED_CODE=$(node -p 'require("./package.json").androidVersionCode')
           python3 scripts/collect-apks.py "android/app/build/outputs/apk/$VARIANT" apk-output "$VERSION" "$VARIANT"
           for apk in apk-output/*.apk; do
             "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$apk"
             "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | tee "$RUNNER_TEMP/apk-info.txt"
             grep -F "package: name='alsistemas.uaicicloviagem'" "$RUNNER_TEMP/apk-info.txt"
+            grep -F "versionCode='$EXPECTED_CODE'" "$RUNNER_TEMP/apk-info.txt"
             grep -F "versionName='$VERSION'" "$RUNNER_TEMP/apk-info.txt"
             grep -F "targetSdkVersion:'36'" "$RUNNER_TEMP/apk-info.txt"
           done
