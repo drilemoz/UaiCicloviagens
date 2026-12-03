@@ -1,5 +1,13 @@
 # Histórico
 
+## 0.1.0-alpha.9 (versionCode 9)
+
+Planejamento de viagens offline: várias viagens, etapas ordenáveis, origem/destino, distância, ritmo, duração manual ou estimada, descanso, orçamento por trecho, data de chegada, conclusão e reabertura, previsão restante comparada com saldo disponível. Rotas antigas preservadas. Migração para schema 7.
+
+## 0.1.0-alpha.8 (versionCode 8)
+
+Fogareiro: estoque de gás e álcool, entradas por compra ou já adquirido, consumo, preço da última compra, estimativa diária, autonomia, média de sete dias e histórico. Gasto único integrado às carteiras. Correção da data de lançamentos de combustível, migração schema 6 e validação de vínculos.
+
 ## 0.1.0-alpha.7 (versionCode 7)
 
 Compras: listas com limite e estabelecimento, filtros, edição de pendências, catálogo com favoritos, unidades, preço-alvo e código manual; histórico e comparação de preços por estabelecimento, quantidade comprada distinta da planejada, despesa única. Migração para schema 5.
