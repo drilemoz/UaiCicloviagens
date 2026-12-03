@@ -1,9 +1,11 @@
-# Validação — alpha.10
+# Validação — alpha.12
 
-- 51 testes Node aprovados: 44 anteriores e sete novos de hodômetro, prazos, revisões, troca paga, custo já registrado, integridade e migração. Testes antigos de migração verificam schema 8.
-- Três testes Python de empacotamento simulado aprovados. `node --check` nos scripts de domínio, sincronização e Android.
-- SDK 36, versionCode 10, APKs ARM 32/64 e universal, publicação em Releases e configuração de assinatura preservados.
+- 66 testes Node aprovados (58 anteriores, 8 novos de energia/suprimentos e migração).
+- 3 testes Python de empacotamento simulado aprovados.
+- `node --check` aprovado para domínio, script Android e configuração Vite.
+- Ícone adaptativo: os pixels opacos da bicicleta ficam dentro do círculo central de raio 33 dp nas cinco densidades; ícones maskable cabem no círculo de raio 40% do tamanho. Fonte SVG e gerador em `assets/`.
+- SDK 36, versionCode 12, geração ARM 32/64/universal e publicação em Releases preservados.
 
-Pendências: compilação real Vite/Vue e Android, teste visual, modo avião, IndexedDB e MongoDB reais. Dependências npm e lockfile não disponíveis localmente. Atualize API e clientes juntos para schema 8. Sem secrets permanentes o workflow continua em debug. O módulo registra uma bicicleta; leituras de hodômetro e serviços são manuais e não possuem edição/estorno nesta entrega. A mesma data pode conter várias leituras em ordem de quilometragem. Prazos são informados pelo usuário; não são recomendações técnicas nem notificações em segundo plano. A integração financeira é opcional; pagamentos já registrados devem ser anotados sem nova despesa. Não há vínculo automático com catálogo/estoque de peças. Limitações anteriores permanecem: sem GPS, mapas baixados, importador direto dos cinco apps originais e sincronização automática.
+Pendências: compilação real Vite/Vue e Android (dependências npm ausentes), validação do ícone em launcher real, modo avião, IndexedDB e MongoDB reais. Atualize API e clientes juntos para schema 10. Sem os quatro secrets permanentes o workflow gera debug. Energia, consumo de alimentos e água são registros manuais; não há medição automática nem previsão solar meteorológica. Eficiência inicial 85% editável, tensão inicial 3,7 V editável (use tensão nominal real), sem garantia de autonomia. Custos diários usam o último preço de compra, não custo médio ponderado. Movimentos históricos não podem ser estornados ainda. Registros antigos de energia não entram no novo total. A integração automática com Compras permanece pendente.
 
-Próxima etapa proposta: inventário de bagagem, peso por compartimento, quantidade, checklist e equipamentos.
+Próxima etapa agrupada: diário de viagem e integração entre módulos.

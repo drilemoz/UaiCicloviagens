@@ -12,3 +12,5 @@
 
 .camp-card .big{margin:8px 0 14px;color:var(--green)}.camp-card .finance-stats b{font-size:15px}.camp-actions{margin-top:9px}.camp-actions button{min-width:0}
 .trip-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}.trip-hero{margin-bottom:10px}.trip-hero .balance-grid b{overflow-wrap:anywhere}.trip-add{margin-bottom:10px}.trip-stage-title{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;overflow-wrap:anywhere}.trip-stage-title span{font-size:12px}.trip-controls{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.trip-controls button{border:1px solid var(--line);background:var(--soft);color:var(--ink);border-radius:8px;padding:8px 10px;min-height:40px;font-size:13px}
+
+.gear-progress{display:block;width:100%;height:10px;accent-color:#15803d;margin:8px 0}

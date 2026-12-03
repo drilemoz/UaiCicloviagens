@@ -1,5 +1,17 @@
 # Histórico
 
+## 0.1.0-alpha.12 (versionCode 12)
+
+- Energia: baterias, painéis, consumo, capacidade Wh/mAh, carga, perdas e autonomia estimada.
+- Alimentação e água: estoque, consumo, compras e reposições, projeção de custo diário e despesa vinculada sem duplicação.
+- Novo ícone vetorial de bicicleta, camada adaptativa transparente, fundo separado, PNGs Android e PWA maskable.
+- Novo componente Resources.vue, migração schema 10 e testes adicionais.
+- Próxima etapa agrupada: diário de viagem e integração entre módulos.
+
+## 0.1.0-alpha.11 (versionCode 11)
+
+Bagagem: inventário editável com quantidades, peso unitário conhecido ou desconhecido, categorias, compartimentos, limites configuráveis, distribuição de carga e checklist reiniciável. Pesos planejados e embalados separados. Migração schema 9 com preservação dos registros antigos. 58 testes funcionais e três de empacotamento simulado.
+
 ## 0.1.0-alpha.10 (versionCode 10)
 
 Bicicleta: hodômetro manual acumulado, componentes, revisões por km e dias, histórico de trocas e manutenção, lançamento financeiro opcional sem duplicação quando já registrado. Migração schema 8, anotações antigas preservadas.

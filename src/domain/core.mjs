@@ -1,6 +1,7 @@
 import { quantityToKg, calculateMaterialValue, calculateRequiredQuantity } from '../legacy/recycling.js'
 export { calculateRequiredQuantity }
-export const VERSION='0.1.0-alpha.10'
+import {validateResources} from './resources.mjs'
+export const VERSION='0.1.0-alpha.12'
 export const money=n=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(n/100)
 export const day=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
 export const id=()=>globalThis.crypto.randomUUID()
@@ -13,7 +14,7 @@ export function number(raw, decimals=2){
 }
 export const cents=raw=>Math.round(number(raw)*100)
 export function positive(n){if(!Number.isFinite(n)||n<=0)throw Error('O valor deve ser maior que zero.');return n}
-export function fresh(){return {schema:8,settings:{campDaily:{gas:0,ethanol:0},daily:2000,dark:false,budgetReserve:0,budgetWorkDays:22},accounts:[{id:"main",name:"Carteira principal",opening:0,reserve:false}],transfers:[],bills:[],ledger:[],materials:[],buyers:[],priceHistory:[],recyclingGoals:[],collections:[],sales:[],budget:[],purchases:[],shoppingLists:[],catalog:[],shoppingPrices:[],fuels:[],campFuel:[],trips:[],stages:[],routes:[],bike:[],bikeReadings:[],bikeParts:[],bikeServices:[],gear:[],energy:[]}}
+export function fresh(){return {schema:10,settings:{gearLimits:{},campDaily:{gas:0,ethanol:0},daily:2000,dark:false,budgetReserve:0,budgetWorkDays:22},accounts:[{id:"main",name:"Carteira principal",opening:0,reserve:false}],transfers:[],bills:[],ledger:[],materials:[],buyers:[],priceHistory:[],recyclingGoals:[],collections:[],sales:[],budget:[],purchases:[],shoppingLists:[],catalog:[],shoppingPrices:[],fuels:[],campFuel:[],trips:[],stages:[],routes:[],bike:[],bikeReadings:[],bikeParts:[],bikeServices:[],gear:[],gearItems:[],energy:[],energyDevices:[],supplies:[],supplyMoves:[]}}
 export function addLedger(s,{kind,amount,label,source='',date=day(),key=id(),account='main',category='Outros'}){
  if(!s.accounts.some(x=>x.id===account)||!validDate(date)||!str(category)||!['income','expense'].includes(kind)||!Number.isSafeInteger(amount)||amount<=0||!label.trim())throw Error('Lançamento inválido.')
  if(s.ledger.some(x=>x.id===key||(source&&x.source===source)))throw Error('Lançamento já registrado.')
@@ -107,7 +108,7 @@ export function campReport(s,type,date=day()){
  const used7=recent.reduce((a,x)=>a+x.qty,0),last=rows.filter(x=>x.kind==='purchase').at(-1),unitPrice=last?last.amount/last.qty*1000:null;
  return {stock,daily,used7,average7:used7/7,days:daily?stock/daily:null,unitPrice,dailyCost:daily&&last?Math.round(last.amount/last.qty*daily):null,priceDate:last?.date??null,spent:rows.filter(x=>x.kind==='purchase'&&x.date.startsWith(date.slice(0,7)+'-')).reduce((a,x)=>a+x.amount,0)}
 }
-const lists=['accounts','transfers','bills','ledger','materials','buyers','priceHistory','recyclingGoals','collections','sales','budget','purchases','shoppingLists','catalog','shoppingPrices','fuels','campFuel','trips','stages','routes','bike','bikeReadings','bikeParts','bikeServices','gear','energy']
+const lists=['accounts','transfers','bills','ledger','materials','buyers','priceHistory','recyclingGoals','collections','sales','budget','purchases','shoppingLists','catalog','shoppingPrices','fuels','campFuel','trips','stages','routes','bike','bikeReadings','bikeParts','bikeServices','gear','gearItems','energy','energyDevices','supplies','supplyMoves']
 const integer=(x,min=0)=>Number.isSafeInteger(x)&&x>=min&&x<=1e12
 const str=x=>typeof x==='string'&&x.length>0&&x.length<=300
 const validDate=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&!Number.isNaN(Date.parse(x))&&new Date(x).toISOString().slice(0,10)===x
@@ -124,6 +125,8 @@ export function migrate(s){
  if(s?.schema===5)s={...s,schema:6,settings:{...s.settings,campDaily:{gas:0,ethanol:0}},campFuel:[]}
  if(s?.schema===6)s={...s,schema:7,trips:[],stages:[]}
  if(s?.schema===7)s={...s,schema:8,bikeReadings:[],bikeParts:[],bikeServices:[]}
+ if(s?.schema===8)s={...s,schema:9,settings:{...s.settings,gearLimits:{}},gearItems:[]}
+ if(s?.schema===9)s={...s,schema:10,energyDevices:[],supplies:[],supplyMoves:[]}
  return s
 }
 export function accountBalances(s){
@@ -209,9 +212,23 @@ export function recordBikeService(s,{key=id(),component,kind='review',meters,dat
 export function deleteBikePart(s,key){if(s.bikeServices.some(x=>x.component===key))throw Error('Componente com histórico não pode ser excluído.');s.bikeParts=s.bikeParts.filter(x=>x.id!==key)}
 export function bikeReport(s,date=day()){if(!validDate(date))throw Error('Data inválida.');const meters=bikeOdometer(s);const parts=s.bikeParts.map(p=>{const last=s.bikeServices.filter(x=>x.component===p.id).sort(dateOrder).at(-1);const since=last?.meters??p.installedMeters,baseDate=last?.date??p.installedDate;const elapsed=Math.max(0,Math.floor((Date.parse(date)-Date.parse(baseDate))/86400000));const remainingMeters=p.intervalMeters?p.intervalMeters-(meters-since):null,remainingDays=p.intervalDays?p.intervalDays-elapsed:null;const due=(remainingMeters!==null&&remainingMeters<=0)||(remainingDays!==null&&remainingDays<=0);return {...p,last,usedMeters:meters-since,remainingMeters,remainingDays,due}});return {meters,parts,due:parts.filter(x=>x.due).length,cost:s.bikeServices.reduce((a,x)=>a+x.amount,0),charged:s.bikeServices.filter(x=>x.charged).reduce((a,x)=>a+x.amount,0)}}
 
+export const gearLocations={unassigned:'Sem local definido',front:'Cesta dianteira',rear:'Bagageiro traseiro',frame:'Quadro',backpack:'Mochila',other:'Outro'}
+export const gearCategories=['Acampamento','Alimentação','Água','Ferramentas','Vestuário','Eletrônicos','Higiene','Segurança','Documentos','Outros']
+const gearValid=x=>str(x.name)&&gearCategories.includes(x.category)&&Object.hasOwn(gearLocations,x.location)&&integer(x.qty,1)&&x.qty<=10000&&integer(x.packed)&&x.packed<=x.qty&&(x.grams===null||integer(x.grams)&&x.grams<=10000000)&&optionalText(x.note)&&dated(x)
+export function saveGear(s,{key=id(),name,category='Outros',location='unassigned',qty=1,packed=0,grams=null,note='',date=day()}){
+ const row={id:key,name:String(name??'').trim(),category,location,qty,packed,grams,note:String(note).trim(),date};if(!str(key)||!gearValid(row))throw Error('Equipamento inválido. Confira quantidades, peso e local.');const i=s.gearItems.findIndex(x=>x.id===key);if(i<0)s.gearItems.push(row);else s.gearItems[i]=row
+}
+export function setGearPacked(s,key,packed){const x=s.gearItems.find(x=>x.id===key);if(!x||!integer(packed)||packed>x.qty)throw Error('Quantidade embalada inválida.');x.packed=packed}
+export function resetGearChecklist(s){for(const x of s.gearItems)x.packed=0}
+export function setGearLimit(s,location,grams){if(!Object.hasOwn(gearLocations,location)||location==='unassigned'||!integer(grams)||grams>100000000)throw Error('Limite de carga inválido.');if(grams===0)delete s.settings.gearLimits[location];else s.settings.gearLimits[location]=grams}
+export function gearReport(s){
+ const groups=Object.keys(gearLocations).map(location=>{const rows=s.gearItems.filter(x=>x.location===location);const planned=rows.reduce((a,x)=>a+(x.grams??0)*x.qty,0),packed=rows.reduce((a,x)=>a+(x.grams??0)*x.packed,0),unknown=rows.reduce((a,x)=>a+(x.grams===null?x.qty:0),0),unknownPacked=rows.reduce((a,x)=>a+(x.grams===null?x.packed:0),0),limit=s.settings.gearLimits[location]??null;return {location,planned,packed,unknown,unknownPacked,limit,overPlanned:limit!==null&&planned>limit,overPacked:limit!==null&&packed>limit}});
+ const sum=key=>groups.reduce((a,x)=>a+x[key],0);const units=s.gearItems.reduce((a,x)=>a+x.qty,0),packedUnits=s.gearItems.reduce((a,x)=>a+x.packed,0);return {groups,planned:sum('planned'),packed:sum('packed'),unknown:sum('unknown'),unknownPacked:sum('unknownPacked'),units,packedUnits,complete:s.gearItems.filter(x=>x.qty===x.packed).length,items:s.gearItems.length,unassigned:s.gearItems.filter(x=>x.location==='unassigned').length}
+}
+
 export function validate(s){
  s=migrate(s);
- if(!s||s.schema!==8||!s.settings||!integer(s.settings.daily)||typeof s.settings.dark!=='boolean'||!integer(s.settings.budgetReserve)||!integer(s.settings.budgetWorkDays)||s.settings.budgetWorkDays>31)throw Error('Backup incompatível.')
+ if(!s||s.schema!==10||!s.settings||!integer(s.settings.daily)||typeof s.settings.dark!=='boolean'||!integer(s.settings.budgetReserve)||!integer(s.settings.budgetWorkDays)||s.settings.budgetWorkDays>31)throw Error('Backup incompatível.')
  for(const l of lists){if(!Array.isArray(s[l])||s[l].length>20000||s[l].some(x=>!x||!str(x.id))||new Set(s[l].map(x=>x.id)).size!==s[l].length)throw Error('Registros inválidos: '+l)}
  if(!s.accounts.some(x=>x.id==='main'&&!x.reserve)||s.accounts.some(x=>!str(x.name)||x.name.length>50||!Number.isSafeInteger(x.opening)||!integer(Math.abs(x.opening))||typeof x.reserve!=='boolean')||new Set(s.accounts.map(x=>x.name.toLocaleLowerCase('pt-BR'))).size!==s.accounts.length)throw Error('Carteiras inválidas.')
  const accounts=new Set(s.accounts.map(x=>x.id));
@@ -243,7 +260,9 @@ export function validate(s){
  const bikeParts=new Map(s.bikeParts.map(x=>[x.id,x])),bikeServices=new Map(s.bikeServices.map(x=>[x.id,x])),bikeLedger=new Map(s.ledger.filter(x=>x.source.startsWith('bike-service:')).map(x=>[x.source.slice(13),x]));
  if(s.bikeServices.some(x=>{const p=bikeParts.get(x.component),l=bikeLedger.get(x.id);return !p||x.date<p.installedDate||x.meters<p.installedMeters||(x.charged?(!l||l.amount!==x.amount||l.date!==x.date||l.kind!=='expense'||l.category!=='Manutenção'):!!l)})||[...bikeLedger.keys()].some(k=>!bikeServices.get(k)?.charged))throw Error('Bicicleta: manutenção ou despesa vinculada inválida.')
  checkBikeTimeline(s);
+ if(!s.settings.gearLimits||typeof s.settings.gearLimits!=='object'||Array.isArray(s.settings.gearLimits)||Object.entries(s.settings.gearLimits).some(([k,v])=>!Object.hasOwn(gearLocations,k)||k==='unassigned'||!integer(v,1)||v>100000000)||s.gearItems.some(x=>!gearValid(x)))throw Error('Bagagem inválida.');gearReport(s)
  for(const l of ['routes','bike','gear','energy'])if(s[l].some(x=>!str(x.name)||typeof x.note!=='string'||!Number.isFinite(x.value)||x.value<0||!dated(x)))throw Error('Registro inválido: '+l)
+ validateResources(s)
  if(JSON.stringify(s).length>800000)throw Error('Base excede limite desta versão; exporte um backup.')
  return s
 }
