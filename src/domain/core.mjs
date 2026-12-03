@@ -1,6 +1,6 @@
 import { quantityToKg, calculateMaterialValue, calculateRequiredQuantity } from '../legacy/recycling.js'
 export { calculateRequiredQuantity }
-export const VERSION='0.1.0-alpha.1'
+export const VERSION='0.1.0-alpha.2'
 export const money=n=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(n/100)
 export const day=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
 export const id=()=>globalThis.crypto.randomUUID()
@@ -62,6 +62,6 @@ export function validate(s){
  if(s.purchases.some(x=>!str(x.name)||!str(x.list)||!Number.isFinite(x.qty)||x.qty<=0||!integer(x.unit)||typeof x.done!=='boolean'||(x.done&&(!integer(x.actual,1)||!s.ledger.some(y=>y.source===`purchase:${x.id}`&&y.kind==='expense'&&y.amount===x.actual)))))throw Error('Compras inválidas.')
  if(s.fuels.some(x=>!str(x.name)||!integer(x.amount,1)||!dated(x)||!s.ledger.some(y=>y.source===`fuel:${x.id}`&&y.kind==='expense'&&y.amount===x.amount)))throw Error('Combustíveis inválidos.')
  for(const l of ['routes','bike','gear','energy'])if(s[l].some(x=>!str(x.name)||typeof x.note!=='string'||!Number.isFinite(x.value)||x.value<0||!dated(x)))throw Error('Registro inválido: '+l)
- if(JSON.stringify(s).length>800000)throw Error('Base excede limite da alpha.1; exporte um backup.')
+ if(JSON.stringify(s).length>800000)throw Error('Base excede limite desta versão; exporte um backup.')
  return s
 }

@@ -1,10 +1,10 @@
 # Uai Cicloviagem
 
-AL Sistemas · `0.1.0-alpha.1` (versionCode 1)
+AL Sistemas · `0.1.0-alpha.2` (versionCode 2)
 
 Central de cicloviagem offline-first. Uma interface Vue 3 / TypeScript / Vite, Android via Capacitor 8 (SDK 36), navegador/PWA, IndexedDB via Dexie. API Node.js, MongoDB Atlas. Identificador `alsistemas.uaicicloviagem`.
 
-## Primeira entrega
+## Funcionalidades atuais
 
 - Tela inicial baseada na captura aprovada: saldo, receitas/despesas do dia, autonomia, estoque, atalhos, nove módulos e navegação inferior. Sem saldo fictício.
 - Finanças em centavos inteiros, lançamentos BRL, histórico, orçamento diário. Orçamento mensal separado do saldo real.
@@ -22,7 +22,7 @@ Node.js 22. Em uma máquina com internet: `npm install`, `npm test`, `npm run de
 
 ## Android
 
-GitHub Actions → Gerar Uai Cicloviagem APK → Run workflow. Gera APK debug para teste e, se configurados os quatro secrets de assinatura, APK release. O debug usa uma chave efêmera do runner; não serve como estratégia de atualização permanente. Secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. Não publique a keystore nem os secrets. Local: `npx cap add android`, `npm run android:prepare`, `cd android && ./gradlew assembleDebug`. Requer JDK 21 e Android SDK 36.
+O CI usa o sdkmanager pré-instalado no runner Ubuntu, sem instalar o pacote legado `tools`. GitHub Actions → Gerar Uai Cicloviagem APK → Run workflow. Gera APK debug para teste e, se configurados os quatro secrets de assinatura, APK release. O debug usa uma chave efêmera do runner; não serve como estratégia de atualização permanente. Secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. Não publique a keystore nem os secrets. Local: `npx cap add android`, `npm run android:prepare`, `cd android && ./gradlew assembleDebug`. Requer JDK 21 e Android SDK 36.
 
 ## Online
 

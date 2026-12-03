@@ -18,9 +18,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: android-actions/setup-android@v3
-      - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
-      - run: npm install --no-audit --no-fund
+      - name: Preparar Android SDK 36 (sem pacote tools legado)
+        shell: bash
+        run: bash scripts/setup-android-sdk.sh
+      - name: Instalar dependências
+        run: |
+          if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
       - run: npm test
       - run: npm run build
       - run: npx cap add android
@@ -30,7 +33,7 @@ jobs:
         run: chmod +x gradlew && ./gradlew :app:assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
-          name: UaiCicloviagem-alpha.1-debug
+          name: UaiCicloviagem-alpha.2-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
       - uses: actions/upload-artifact@v4
         with:
@@ -53,6 +56,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: github.event_name != 'pull_request'
         with:
-          name: UaiCicloviagem-alpha.1-release
+          name: UaiCicloviagem-alpha.2-release
           path: android/app/build/outputs/apk/release/*.apk
           if-no-files-found: ignore
