@@ -1,6 +1,6 @@
 import { quantityToKg, calculateMaterialValue, calculateRequiredQuantity } from '../legacy/recycling.js'
 export { calculateRequiredQuantity }
-export const VERSION='0.1.0-alpha.3'
+export const VERSION='0.1.0-alpha.7'
 export const money=n=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(n/100)
 export const day=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
 export const id=()=>globalThis.crypto.randomUUID()
@@ -13,53 +13,178 @@ export function number(raw, decimals=2){
 }
 export const cents=raw=>Math.round(number(raw)*100)
 export function positive(n){if(!Number.isFinite(n)||n<=0)throw Error('O valor deve ser maior que zero.');return n}
-export function fresh(){return {schema:1,settings:{daily:2000,dark:false},ledger:[],materials:[],collections:[],sales:[],budget:[],purchases:[],fuels:[],routes:[],bike:[],gear:[],energy:[]}}
-export function addLedger(s,{kind,amount,label,source='',date=day(),key=id()}){
- if(!['income','expense'].includes(kind)||!Number.isSafeInteger(amount)||amount<=0||!label.trim())throw Error('Lançamento inválido.')
+export function fresh(){return {schema:5,settings:{daily:2000,dark:false,budgetReserve:0,budgetWorkDays:22},accounts:[{id:"main",name:"Carteira principal",opening:0,reserve:false}],transfers:[],bills:[],ledger:[],materials:[],buyers:[],priceHistory:[],recyclingGoals:[],collections:[],sales:[],budget:[],purchases:[],shoppingLists:[],catalog:[],shoppingPrices:[],fuels:[],routes:[],bike:[],gear:[],energy:[]}}
+export function addLedger(s,{kind,amount,label,source='',date=day(),key=id(),account='main',category='Outros'}){
+ if(!s.accounts.some(x=>x.id===account)||!validDate(date)||!str(category)||!['income','expense'].includes(kind)||!Number.isSafeInteger(amount)||amount<=0||!label.trim())throw Error('Lançamento inválido.')
  if(s.ledger.some(x=>x.id===key||(source&&x.source===source)))throw Error('Lançamento já registrado.')
- s.ledger.push({id:key,kind,amount,label:label.trim(),source,date})
+ s.ledger.push({id:key,kind,amount,label:label.trim(),source,date,account,category})
 }
 export function summary(s,date=day()){
- const balance=s.ledger.reduce((a,x)=>a+(x.kind==='income'?x.amount:-x.amount),0)
+ const balances=accountBalances(s);const balance=s.accounts.filter(x=>!x.reserve).reduce((a,x)=>a+balances.get(x.id),0);const reserve=s.accounts.filter(x=>x.reserve).reduce((a,x)=>a+balances.get(x.id),0)
  const today=k=>s.ledger.filter(x=>x.kind===k&&x.date===date).reduce((a,x)=>a+x.amount,0)
  const grams=s.collections.reduce((a,x)=>a+x.grams,0)-s.sales.reduce((a,x)=>a+x.grams,0)
- return {balance,income:today('income'),expense:today('expense'),grams,days:s.settings.daily>0?Math.max(0,balance)/s.settings.daily:null}
+ return {balance,reserve,total:balance+reserve,income:today('income'),expense:today('expense'),grams,days:s.settings.daily>0?Math.max(0,balance)/s.settings.daily:null}
 }
 export function stock(s,material){return s.collections.filter(x=>x.material===material).reduce((a,x)=>a+x.grams,0)-s.sales.filter(x=>x.material===material).reduce((a,x)=>a+x.grams,0)}
-export function collect(s,materialId,qty,key=id()){
- const m=s.materials.find(x=>x.id===materialId);if(!m)throw Error('Cadastre um material primeiro.');positive(qty)
+export function collect(s,materialId,qty,key=id(),date=day()){
+ const m=s.materials.find(x=>x.id===materialId);if(!m)throw Error('Cadastre um material primeiro.');if(!validDate(date))throw Error('Data inválida.');positive(qty)
  if(m.unitType==='units'&&!Number.isInteger(qty))throw Error('Informe unidades inteiras.')
  const grams=positive(Math.round(quantityToKg(m,qty)*1000));if(s.collections.some(x=>x.id===key))throw Error('Coleta duplicada.')
- s.collections.push({id:key,material:materialId,qty,grams,date:day(),estimated:Math.round(calculateMaterialValue(m,qty)*100)})
+ s.collections.push({id:key,material:materialId,qty,grams,date,estimated:Math.round(calculateMaterialValue(m,qty)*100)})
 }
-export function sell(s,materialId,grams,received,key=id()){
+export function sell(s,materialId,grams,received,key=id(),account="main",{buyer="",goal="",date=day()}={}){
+ if(!validDate(date)||buyer&&!s.buyers.some(x=>x.id===buyer)||goal&&!s.recyclingGoals.some(x=>x.id===goal&&x.material===materialId))throw Error("Comprador, meta ou data inválida.");
  if(!Number.isInteger(grams)||grams<=0||grams>stock(s,materialId))throw Error('Peso maior que o estoque ou inválido.')
  if(!Number.isSafeInteger(received)||received<=0)throw Error('Valor recebido inválido.')
  const m=s.materials.find(x=>x.id===materialId);if(!m)throw Error('Material não encontrado.')
  if(s.sales.some(x=>x.id===key))throw Error('Venda duplicada.')
- addLedger(s,{kind:'income',amount:received,label:`Venda: ${m.name}`,source:`sale:${key}`})
- s.sales.push({id:key,material:materialId,grams,received,date:day()})
+ addLedger(s,{kind:'income',amount:received,label:`Venda: ${m.name}`,source:`sale:${key}`,account,date,category:"Reciclagem"})
+ s.sales.push({id:key,material:materialId,grams,received,date,buyer,goal})
 }
-export function monthly(x){return x.period==='weekly'?Math.round(x.amount*52/12):x.period==='annual'?Math.round(x.amount/12):x.amount}
-export function budgetTotal(s){return s.budget.reduce((a,x)=>a+(x.kind==='income'?monthly(x):-monthly(x)),0)}
+export const budgetPeriods={monthly:'Mensal',weekly:'Semanal (média)',annual:'Anual (rateio)',daily:'Diária (todos os dias)',workdays:'Por dia trabalhado'}
+export const budgetBuckets={cash:'Dinheiro',market:'Mercado / VA',meals:'Refeições / VR'}
+export function monthDays(month=day().slice(0,7)){if(!/^\d{4}-\d{2}$/.test(month)||!validDate(month+'-01'))throw Error('Mês inválido.');return new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5)),0)).getUTCDate()}
+export function monthly(x,month=day().slice(0,7),workDays=22){const net=x.amount-(x.deduction??0);const times=x.times??1;return x.period==='weekly'?Math.round(net*52/12):x.period==='annual'?Math.round(net/12):Math.round(net*times*(x.period==='daily'?monthDays(month):x.period==='workdays'?Math.min(workDays,monthDays(month)):1))}
+function validBudget(x){return str(x.name)&&integer(x.amount,1)&&['income','expense','benefit'].includes(x.kind)&&Object.hasOwn(budgetPeriods,x.period)&&str(x.category??'Outros')&&Object.hasOwn(budgetBuckets,x.bucket??'cash')&&(x.kind==='benefit'?(x.bucket==='market'||x.bucket==='meals'):x.kind==='income'?(x.bucket??'cash')==='cash':true)&&integer(x.deduction??0)&&(x.deduction??0)<=x.amount&&(x.kind==='income'||!(x.deduction??0))&&integer(x.times??1,1)&&(x.times??1)<=31&&((x.kind==='expense'&&['daily','workdays'].includes(x.period))||(x.times??1)===1)}
+export function saveBudget(s,{key=id(),name,amount,kind,period,category='Outros',bucket='cash',deduction=0,times=1}){const x={id:key,name:String(name).trim(),amount,kind,period,category,bucket,deduction,times};if(!validBudget(x)||!str(key))throw Error('Item de orçamento inválido. Confira valores, descontos e frequência.');const i=s.budget.findIndex(y=>y.id===key);if(i<0)s.budget.push(x);else s.budget[i]=x}
+export function budgetReport(s,month=day().slice(0,7)){
+ const workDays=s.settings.budgetWorkDays??22;monthDays(month);let income=0,expenses=0;const benefits={market:0,meals:0},eligible={market:0,meals:0};const categories=new Map();for(const x of s.budget){const v=monthly(x,month,workDays),bucket=x.bucket??'cash';if(x.kind==='income')income+=v;else if(x.kind==='benefit')benefits[bucket]+=v;else{expenses+=v;if(bucket!=='cash')eligible[bucket]+=v;const cat=x.category??'Outros';categories.set(cat,(categories.get(cat)||0)+v)}}
+ const covered={market:Math.min(eligible.market,benefits.market),meals:Math.min(eligible.meals,benefits.meals)};const coverage=covered.market+covered.meals;const cashExpenses=expenses-coverage;const reserve=s.settings.budgetReserve??0;const net=income-cashExpenses;const remaining=net-reserve;const unusedBenefits=benefits.market+benefits.meals-coverage;if(![income,expenses,cashExpenses,remaining,unusedBenefits].every(Number.isSafeInteger))throw Error('Orçamento fora do limite de cálculo.');return {income,expenses,cashExpenses,benefits,covered,coverage,unusedBenefits,reserve,net,remaining,categories:[...categories].sort((a,b)=>b[1]-a[1])}
+}
+export function budgetTotal(s){return budgetReport(s).remaining}
+export function budgetProjection(s,month,months){if(![3,6,12].includes(months))throw Error('Horizonte inválido.');monthDays(month);let total=0;const [y,m]=month.split('-').map(Number);for(let i=0;i<months;i++){const offset=m-1+i;const next=`${String(y+Math.floor(offset/12)).padStart(4,'0')}-${String(offset%12+1).padStart(2,'0')}`;total+=budgetReport(s,next).remaining}if(!Number.isSafeInteger(total))throw Error('Projeção fora do limite.');return total}
+export const shoppingUnits=['un','kg','L','pacote','cartucho']
 export function purchaseTotal(x){return Math.round(x.qty*x.unit)}
-export function buy(s,key,actual){const x=s.purchases.find(x=>x.id===key);if(!x||x.done)throw Error('Compra já concluída ou inexistente.');addLedger(s,{kind:'expense',amount:actual,label:`Compra: ${x.name}`,source:`purchase:${key}`});x.done=true;x.actual=actual}
+const norm=x=>x.trim().toLocaleLowerCase('pt-BR')
+const optionalText=x=>typeof x==='string'&&x.length<=300
+const qtyOk=x=>Number.isFinite(x)&&x>0&&x<=1e7&&Math.abs(x*1000-Math.round(x*1000))<1e-5
+export function saveShoppingList(s,{key=id(),name,budget=0,market=''}){
+ name=String(name).trim();market=String(market).trim();if(!str(name)||!integer(budget)||!optionalText(market)||s.shoppingLists.some(x=>x.id!==key&&norm(x.name)===norm(name)))throw Error('Lista inválida ou duplicada.')
+ const old=s.shoppingLists.find(x=>x.id===key);if(old){for(const p of s.purchases)if(p.list===old.name)p.list=name;Object.assign(old,{name,budget,market})}else s.shoppingLists.push({id:key,name,budget,market})
+}
+export function saveCatalog(s,{key=id(),name,category='Outros',measure='un',unit=0,target=null,barcode='',favorite=false}){
+ name=String(name).trim();barcode=String(barcode).trim();const old=s.catalog.find(x=>x.id===key)
+ if(!str(name)||!str(category)||!shoppingUnits.includes(measure)||!integer(unit)||(target!==null&&!integer(target,1))||!optionalText(barcode)||typeof favorite!=='boolean'||s.catalog.some(x=>x.id!==key&&(norm(x.name)===norm(name)&&x.measure===measure||barcode&&x.barcode===barcode)))throw Error('Produto inválido ou duplicado.')
+ if(old&&old.measure!==measure&&(s.purchases.some(x=>x.product===key)||s.shoppingPrices.some(x=>x.product===key)))throw Error('Unidade com histórico não pode ser alterada. Cadastre outra variante.')
+ const row={id:key,name,category,measure,unit,target,barcode,favorite};if(old)Object.assign(old,row);else s.catalog.push(row)
+}
+export function savePurchase(s,{key=id(),name,list,qty,unit,measure='un',category='Outros',product='',market=''}){
+ name=String(name).trim();market=String(market).trim();const old=s.purchases.find(x=>x.id===key),p=s.catalog.find(x=>x.id===product)
+ if(old?.done||!str(name)||!s.shoppingLists.some(x=>x.name===list)||!qtyOk(qty)||!integer(unit)||!integer(purchaseTotal({qty,unit}))||!shoppingUnits.includes(measure)||!str(category)||!optionalText(market)||product&&(!p||p.measure!==measure))throw Error('Item de compra inválido ou concluído.')
+ const row={id:key,name,list,qty,unit,measure,category,product,market,done:false};if(old)Object.assign(old,row);else s.purchases.push(row)
+}
+export function recordShoppingPrice(s,{key=id(),product,unit,market='',date=day(),purchase=''}){
+ market=String(market).trim();const p=s.catalog.find(x=>x.id===product);if(!p||!integer(unit,1)||!optionalText(market)||!validDate(date)||s.shoppingPrices.some(x=>x.id===key||purchase&&x.purchase===purchase))throw Error('Preço inválido ou duplicado.')
+ s.shoppingPrices.push({id:key,product,unit,measure:p.measure,market,date,purchase})
+ // Keep the catalog reference price editable; observations are immutable.
+}
+export function buy(s,key,actual,account='main',{qty,date=day(),market}={}){
+ const x=s.purchases.find(x=>x.id===key);if(!x||x.done)throw Error('Compra já concluída ou inexistente.');qty=qty??x.qty;market=String(market??x.market??'').trim();const unit=Math.round(actual/qty)
+ if(!qtyOk(qty)||!integer(actual,1)||!validDate(date)||!optionalText(market)||!integer(unit)||x.product&&s.shoppingPrices.some(y=>y.purchase===key))throw Error('Compra inválida.')
+ addLedger(s,{kind:'expense',amount:actual,label:('Compra: '+x.name).slice(0,300),source:`purchase:${key}`,account,category:x.category??'Compras',date});x.done=true;x.actual=actual;x.actualQty=qty;x.market=market;x.date=date
+ if(x.product&&unit>0)recordShoppingPrice(s,{product:x.product,unit,market,date,purchase:key})
+}
+export function shoppingSummary(s,list){const rows=s.purchases.filter(x=>!list||x.list===list),pending=rows.filter(x=>!x.done).reduce((a,x)=>a+purchaseTotal(x),0),spent=rows.filter(x=>x.done).reduce((a,x)=>a+x.actual,0),budget=s.shoppingLists.find(x=>x.name===list)?.budget??0;return {pending,spent,total:pending+spent,budget,remaining:budget?budget-pending-spent:null}}
+export function shoppingComparison(s,product){const latest=new Map();for(const x of s.shoppingPrices.filter(x=>x.product===product&&x.market)){const k=norm(x.market);if(!latest.has(k)||latest.get(k).date<=x.date)latest.set(k,x)}return [...latest.values()].sort((a,b)=>a.unit-b.unit)}
 export function fuelCompare(g,e,ge,ee,d){[g,e,ge,ee].forEach(positive);if(!Number.isFinite(d)||d<0)throw Error('Distância inválida.');return {gas:g/ge*d,ethanol:e/ee*d,threshold:g*ee/ge}}
-export function fuelCost(s,x,amount){addLedger(s,{kind:'expense',amount,label:`Combustível: ${x.name}`,source:`fuel:${x.id}`});s.fuels.push(x)}
-const lists=['ledger','materials','collections','sales','budget','purchases','fuels','routes','bike','gear','energy']
+export function fuelCost(s,x,amount,account="main"){addLedger(s,{kind:'expense',amount,label:`Combustível: ${x.name}`,source:`fuel:${x.id}`,account,category:"Combustíveis"});s.fuels.push(x)}
+const lists=['accounts','transfers','bills','ledger','materials','buyers','priceHistory','recyclingGoals','collections','sales','budget','purchases','shoppingLists','catalog','shoppingPrices','fuels','routes','bike','gear','energy']
 const integer=(x,min=0)=>Number.isSafeInteger(x)&&x>=min&&x<=1e12
 const str=x=>typeof x==='string'&&x.length>0&&x.length<=300
-const dated=x=>typeof x.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x.date)
+const validDate=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&!Number.isNaN(Date.parse(x))&&new Date(x).toISOString().slice(0,10)===x
+const dated=x=>validDate(x.date)
+// Upgrade only genuine schema-1 snapshots; preserve all historical IDs and amounts.
+export function migrate(s){
+ if(s?.schema===1){
+  if(!Array.isArray(s.ledger))throw Error('Backup antigo inválido.')
+  s={...s,schema:2,accounts:fresh().accounts,transfers:[],bills:[],ledger:s.ledger.map(x=>({...x,account:'main',category:'Outros'}))}
+ }
+ if(s?.schema===2)s={...s,schema:3,buyers:[],priceHistory:[],recyclingGoals:[],sales:Array.isArray(s.sales)?s.sales.map(x=>({...x,buyer:'',goal:''})):s.sales}
+ if(s?.schema===3)s={...s,schema:4,settings:{...s.settings,budgetReserve:0,budgetWorkDays:22},budget:Array.isArray(s.budget)?s.budget.map(x=>({...x,category:'Outros',bucket:'cash',deduction:0,times:1})):s.budget}
+ if(s?.schema===4){const purchases=Array.isArray(s.purchases)?s.purchases.map(x=>({...x,measure:'un',category:'Compras',product:'',market:'',...(x.done?{actualQty:null,date:s.ledger?.find(y=>y.source==='purchase:'+x.id)?.date}: {})})):s.purchases;s={...s,schema:5,purchases,shoppingLists:Array.isArray(purchases)?[...new Set(purchases.map(x=>x.list))].map((name,i)=>({id:'legacy-list-'+i,name,budget:0,market:''})):[],catalog:[],shoppingPrices:[]}}
+ return s
+}
+export function accountBalances(s){
+ const balances=new Map(s.accounts.map(x=>[x.id,x.opening]));const inc=(key,delta)=>{if(!balances.has(key))throw Error('Carteira inexistente.');const n=balances.get(key)+delta;if(!Number.isSafeInteger(n))throw Error('Saldo fora do limite.');balances.set(key,n)}
+ for(const x of s.ledger)inc(x.account,x.kind==='income'?x.amount:-x.amount)
+ for(const x of s.transfers){inc(x.from,-x.amount);inc(x.to,x.amount)}
+ return balances
+}
+export function addAccount(s,{name,opening=0,reserve=false,key=id()}){
+ name=String(name).trim();if(!str(name)||name.length>50||!Number.isSafeInteger(opening)||!integer(Math.abs(opening))||typeof reserve!=='boolean'||s.accounts.some(x=>x.id===key||x.name.toLocaleLowerCase('pt-BR')===name.toLocaleLowerCase('pt-BR')))throw Error('Carteira inválida ou duplicada.')
+ s.accounts.push({id:key,name,opening,reserve})
+}
+export function transfer(s,{from,to,amount,date=day(),note='',key=id()}){
+ const balances=accountBalances(s);if(from===to||!balances.has(from)||!balances.has(to)||!integer(amount,1)||!validDate(date)||s.transfers.some(x=>x.id===key))throw Error('Transferência inválida ou duplicada.')
+ if(balances.get(from)<amount)throw Error('Saldo insuficiente na carteira de origem.')
+ s.transfers.push({id:key,from,to,amount,date,note:String(note).slice(0,300)})
+}
+export function addBill(s,{name,amount,due,category='Outros',key=id()}){
+ name=String(name).trim();if(!str(name)||!integer(amount,1)||!validDate(due)||!str(category)||s.bills.some(x=>x.id===key))throw Error('Conta inválida ou duplicada.')
+ s.bills.push({id:key,name,amount,due,category,paid:false})
+}
+export function payBill(s,key,account='main',date=day()){
+ const b=s.bills.find(x=>x.id===key);if(!b||b.paid)throw Error('Conta inexistente ou já paga.')
+ addLedger(s,{kind:'expense',amount:b.amount,label:('Conta: '+b.name).slice(0,300),source:'bill:'+key,account,category:b.category,date});b.paid=true
+}
+export function financeReport(s,month=day().slice(0,7)){
+ const entries=s.ledger.filter(x=>x.date.slice(0,7)===month);const income=entries.filter(x=>x.kind==='income').reduce((a,x)=>a+x.amount,0);const expense=entries.filter(x=>x.kind==='expense').reduce((a,x)=>a+x.amount,0)
+ const categories=new Map();for(const x of entries.filter(x=>x.kind==='expense'))categories.set(x.category,(categories.get(x.category)||0)+x.amount)
+ const pending=s.bills.filter(x=>!x.paid);return {income,expense,net:income-expense,categories:[...categories].sort((a,b)=>b[1]-a[1]),pending:pending.reduce((a,x)=>a+x.amount,0),overdue:pending.filter(x=>x.due<day()).reduce((a,x)=>a+x.amount,0)}
+}
+
+// Recycling: historical weights and estimated values are never recalculated.
+export function saveMaterial(s,{key=id(),name,unitType,unitsPerKg=1,pricePerKg,date=day()}){
+ name=String(name).trim();if(!str(name)||!['kg','units'].includes(unitType)||!integer(unitsPerKg,1)||!Number.isFinite(pricePerKg)||pricePerKg<0||pricePerKg>1e7||!validDate(date))throw Error('Material inválido.')
+ const old=s.materials.find(x=>x.id===key),changed=!old||old.pricePerKg!==pricePerKg;const value={id:key,name,unitType,unitsPerKg:unitType==='kg'?1:unitsPerKg,pricePerKg};
+ if(old){if(changed&&!s.priceHistory.some(x=>x.material===key))s.priceHistory.push({id:id(),material:key,pricePerKg:old.pricePerKg,date:null,previous:true});Object.assign(old,value)}else s.materials.push(value)
+ if(changed)s.priceHistory.push({id:id(),material:key,pricePerKg,date,previous:false})
+}
+export function saveBuyer(s,{key=id(),name,location='',contact=''}){
+ name=String(name).trim();location=String(location).trim();contact=String(contact).trim();if(!str(name)||location.length>300||contact.length>300)throw Error('Comprador inválido.')
+ const old=s.buyers.find(x=>x.id===key),value={id:key,name,location,contact};if(old)Object.assign(old,value);else s.buyers.push(value)
+}
+export function saveRecyclingGoal(s,{key=id(),name,material,target,date=day()}){
+ name=String(name).trim();if(!str(name)||!integer(target,1)||!validDate(date)||!s.materials.some(x=>x.id===material))throw Error('Meta inválida.')
+ const old=s.recyclingGoals.find(x=>x.id===key);if(old&&old.material!==material&&s.sales.some(x=>x.goal===key))throw Error('Meta com vendas vinculadas não pode trocar de material.')
+ const value={id:key,name,material,target,date:old?.date??date};if(old)Object.assign(old,value);else s.recyclingGoals.push(value)
+}
+export function goalStatus(s,goal){
+ const earned=s.sales.filter(x=>x.goal===goal.id).reduce((a,x)=>a+x.received,0),remaining=Math.max(0,goal.target-earned),m=s.materials.find(x=>x.id===goal.material);
+ return {earned,remaining,progress:Math.min(1,earned/goal.target),required:m?.pricePerKg>0?calculateRequiredQuantity(m,remaining/100):null}
+}
+export function recyclingReport(s,month=day().slice(0,7)){
+ const sales=s.sales.filter(x=>x.date.startsWith(month+'-')),collections=s.collections.filter(x=>x.date.startsWith(month+'-'));
+ const received=sales.reduce((a,x)=>a+x.received,0),sold=sales.reduce((a,x)=>a+x.grams,0),collected=collections.reduce((a,x)=>a+x.grams,0);
+ const materials=s.materials.map(m=>{const rows=sales.filter(x=>x.material===m.id),grams=rows.reduce((a,x)=>a+x.grams,0),amount=rows.reduce((a,x)=>a+x.received,0);return {id:m.id,name:m.name,grams,amount,average:grams?amount/grams*1000:null}})
+ return {received,sold,collected,estimatedStock:s.materials.reduce((a,m)=>a+Math.round(stock(s,m.id)*m.pricePerKg/10),0),materials}
+}
+
 export function validate(s){
- if(!s||s.schema!==1||!s.settings||!integer(s.settings.daily)||typeof s.settings.dark!=='boolean')throw Error('Backup incompatível.')
+ s=migrate(s);
+ if(!s||s.schema!==5||!s.settings||!integer(s.settings.daily)||typeof s.settings.dark!=='boolean'||!integer(s.settings.budgetReserve)||!integer(s.settings.budgetWorkDays)||s.settings.budgetWorkDays>31)throw Error('Backup incompatível.')
  for(const l of lists){if(!Array.isArray(s[l])||s[l].length>20000||s[l].some(x=>!x||!str(x.id))||new Set(s[l].map(x=>x.id)).size!==s[l].length)throw Error('Registros inválidos: '+l)}
+ if(!s.accounts.some(x=>x.id==='main'&&!x.reserve)||s.accounts.some(x=>!str(x.name)||x.name.length>50||!Number.isSafeInteger(x.opening)||!integer(Math.abs(x.opening))||typeof x.reserve!=='boolean')||new Set(s.accounts.map(x=>x.name.toLocaleLowerCase('pt-BR'))).size!==s.accounts.length)throw Error('Carteiras inválidas.')
+ const accounts=new Set(s.accounts.map(x=>x.id));
+ if(s.transfers.some(x=>!accounts.has(x.from)||!accounts.has(x.to)||x.from===x.to||!integer(x.amount,1)||!dated(x)||typeof x.note!=='string'))throw Error('Transferências inválidas.')
  const sources=s.ledger.filter(x=>x.source).map(x=>x.source)
- if(new Set(sources).size!==sources.length||s.ledger.some(x=>!['income','expense'].includes(x.kind)||!integer(x.amount,1)||!str(x.label)||!dated(x)||typeof x.source!=='string'))throw Error('Financeiro inválido.')
+ if(new Set(sources).size!==sources.length||s.ledger.some(x=>!['income','expense'].includes(x.kind)||!integer(x.amount,1)||!str(x.label)||!dated(x)||typeof x.source!=='string'||!accounts.has(x.account)||!str(x.category)))throw Error('Financeiro inválido.')
+ if(s.bills.some(x=>!str(x.name)||!integer(x.amount,1)||!validDate(x.due)||!str(x.category)||typeof x.paid!=='boolean'||(x.paid?!s.ledger.some(y=>y.source==='bill:'+x.id&&y.kind==='expense'&&y.amount===x.amount):s.ledger.some(y=>y.source==='bill:'+x.id)))||s.ledger.some(x=>x.source.startsWith('bill:')&&!s.bills.some(b=>b.paid&&x.source==='bill:'+b.id)))throw Error('Contas inválidas.')
+ accountBalances(s)
  if(s.materials.some(x=>!str(x.name)||!['kg','units'].includes(x.unitType)||!Number.isFinite(x.pricePerKg)||x.pricePerKg<0||!integer(x.unitsPerKg,1)))throw Error('Materiais inválidos.')
+ const materialIds=new Set(s.materials.map(x=>x.id)),buyerIds=new Set(s.buyers.map(x=>x.id)),goals=new Map(s.recyclingGoals.map(x=>[x.id,x]));
+ if(s.buyers.some(x=>!str(x.name)||typeof x.location!=='string'||x.location.length>300||typeof x.contact!=='string'||x.contact.length>300))throw Error('Compradores inválidos.')
+ if(s.priceHistory.some(x=>!materialIds.has(x.material)||!Number.isFinite(x.pricePerKg)||x.pricePerKg<0||typeof x.previous!=='boolean'||(x.previous?x.date!==null:!dated(x))))throw Error('Histórico de preços inválido.')
+ if(s.recyclingGoals.some(x=>!str(x.name)||!materialIds.has(x.material)||!integer(x.target,1)||!dated(x)))throw Error('Metas inválidas.')
+ if(s.sales.some(x=>typeof x.buyer!=='string'&&x.buyer!==undefined||x.buyer&&!buyerIds.has(x.buyer)||typeof x.goal!=='string'&&x.goal!==undefined||x.goal&&goals.get(x.goal)?.material!==x.material))throw Error('Vínculo de venda inválido.')
  if(s.collections.some(x=>!s.materials.some(m=>m.id===x.material)||!integer(x.grams,1)||!dated(x)||!integer(x.estimated)))throw Error('Coletas inválidas.')
  if(s.sales.some(x=>!s.materials.some(m=>m.id===x.material)||!integer(x.grams,1)||!integer(x.received,1)||!dated(x)||!s.ledger.some(y=>y.source===`sale:${x.id}`&&y.kind==='income'&&y.amount===x.received))||s.materials.some(x=>stock(s,x.id)<0))throw Error('Vendas inválidas.')
- if(s.budget.some(x=>!str(x.name)||!integer(x.amount,1)||!['income','expense'].includes(x.kind)||!['monthly','weekly','annual'].includes(x.period)))throw Error('Orçamento inválido.')
- if(s.purchases.some(x=>!str(x.name)||!str(x.list)||!Number.isFinite(x.qty)||x.qty<=0||!integer(x.unit)||typeof x.done!=='boolean'||(x.done&&(!integer(x.actual,1)||!s.ledger.some(y=>y.source===`purchase:${x.id}`&&y.kind==='expense'&&y.amount===x.actual)))))throw Error('Compras inválidas.')
+ if(s.budget.some(x=>!validBudget(x)))throw Error('Orçamento inválido.');budgetReport(s)
+ if(s.shoppingLists.some(x=>!str(x.name)||!integer(x.budget)||!optionalText(x.market)))throw Error('Listas inválidas.')
+ if(s.catalog.some(x=>!str(x.name)||!str(x.category)||!shoppingUnits.includes(x.measure)||!integer(x.unit)||(x.target!==null&&!integer(x.target,1))||!optionalText(x.barcode)||typeof x.favorite!=='boolean'))throw Error('Catálogo inválido.')
+ const catalog=new Map(s.catalog.map(x=>[x.id,x]));const purchaseIds=new Map(s.purchases.map(x=>[x.id,x]));const listNames=new Set(s.shoppingLists.map(x=>x.name));const purchasesBySource=new Map(s.ledger.filter(x=>x.source.startsWith('purchase:')).map(x=>[x.source.slice(9),x]));
+ if(s.purchases.some(x=>!str(x.name)||!listNames.has(x.list)||!qtyOk(x.qty)||!integer(x.unit)||!integer(purchaseTotal(x))||!shoppingUnits.includes(x.measure)||!str(x.category)||typeof x.product!=='string'||x.product&&catalog.get(x.product)?.measure!==x.measure||!optionalText(x.market)||typeof x.done!=='boolean'||(x.done?(!integer(x.actual,1)||!dated(x)||x.actualQty!==null&&!qtyOk(x.actualQty)||purchasesBySource.get(x.id)?.kind!=='expense'||purchasesBySource.get(x.id)?.amount!==x.actual||purchasesBySource.get(x.id)?.date!==x.date):purchasesBySource.has(x.id)))||[...purchasesBySource.keys()].some(k=>!purchaseIds.get(k)?.done))throw Error('Compras inválidas.')
+ if(s.shoppingPrices.some(x=>!catalog.has(x.product)||catalog.get(x.product).measure!==x.measure||!integer(x.unit,1)||!optionalText(x.market)||!dated(x)||typeof x.purchase!=='string'||x.purchase&&(!purchaseIds.get(x.purchase)?.done||purchaseIds.get(x.purchase).product!==x.product))||new Set(s.shoppingPrices.filter(x=>x.purchase).map(x=>x.purchase)).size!==s.shoppingPrices.filter(x=>x.purchase).length)throw Error('Histórico de compras inválido.')
  if(s.fuels.some(x=>!str(x.name)||!integer(x.amount,1)||!dated(x)||!s.ledger.some(y=>y.source===`fuel:${x.id}`&&y.kind==='expense'&&y.amount===x.amount)))throw Error('Combustíveis inválidos.')
  for(const l of ['routes','bike','gear','energy'])if(s[l].some(x=>!str(x.name)||typeof x.note!=='string'||!Number.isFinite(x.value)||x.value<0||!dated(x)))throw Error('Registro inválido: '+l)
  if(JSON.stringify(s).length>800000)throw Error('Base excede limite desta versão; exporte um backup.')

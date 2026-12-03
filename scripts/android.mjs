@@ -1,5 +1,5 @@
 import {readFileSync,writeFileSync,existsSync,copyFileSync,mkdirSync} from 'node:fs'
-const path='android/app/build.gradle',variables='android/variables.gradle';let gradle=readFileSync(path,'utf8');const replace=(s,re,v)=>{if(!re.test(s))throw Error('Configuração Android não encontrada: '+re);return s.replace(re,v)};gradle=replace(gradle,/versionCode\s+\d+/,'versionCode 3');gradle=replace(gradle,/versionName\s+["'][^"']+["']/,'versionName "0.1.0-alpha.3"');// Standalone APKs, not dynamic-feature/configuration APKs. Keep a universal fallback.
+const path='android/app/build.gradle',variables='android/variables.gradle';let gradle=readFileSync(path,'utf8');const replace=(s,re,v)=>{if(!re.test(s))throw Error('Configuração Android não encontrada: '+re);return s.replace(re,v)};gradle=replace(gradle,/versionCode\s+\d+/,'versionCode 7');gradle=replace(gradle,/versionName\s+["'][^"']+["']/,'versionName "0.1.0-alpha.7"');// Standalone APKs, not dynamic-feature/configuration APKs. Keep a universal fallback.
 const marker='// UAI ABI SPLITS';
 if(!gradle.includes(marker))gradle=replace(gradle,/android\s*\{/ ,`android {
     ${marker}

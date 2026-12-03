@@ -1,20 +1,24 @@
 # Uai Cicloviagem
 
-AL Sistemas · `0.1.0-alpha.3` (versionCode 3)
+AL Sistemas · `0.1.0-alpha.7` (versionCode 7)
 
 Central de cicloviagem offline-first. Uma interface Vue 3 / TypeScript / Vite, Android via Capacitor 8 (SDK 36), navegador/PWA, IndexedDB via Dexie. API Node.js, MongoDB Atlas. Identificador `alsistemas.uaicicloviagem`.
 
 ## Funcionalidades atuais
 
 - Tela inicial baseada na captura aprovada: saldo, receitas/despesas do dia, autonomia, estoque, atalhos, nove módulos e navegação inferior. Sem saldo fictício.
-- Finanças em centavos inteiros, lançamentos BRL, histórico, orçamento diário. Orçamento mensal separado do saldo real.
-- Reciclagem: materiais, conversão unidades/peso, meta, estoque, venda parcial e lançamento financeiro pelo dinheiro recebido.
-- Compras: listas por nome, quantidade, preço, conclusão e despesa real. Sem frete presumido.
+- Finanças em centavos inteiros, carteiras, reservas, transferências, contas a pagar, categorias, extrato filtrável, relatórios mensais e orçamento diário. Orçamento mensal separado do saldo real, com edição, categorias, renda líquida por descontos manuais, VA/VR restritos, frequência diária ou por dia trabalhado, reserva planejada e projeção de 3/6/12 meses.
+- Reciclagem: cadastro/edição de materiais e compradores, histórico de preços, conversão unidades/peso, metas persistentes por material, estoque, coletas, vendas parciais vinculadas a carteiras e metas, relatório mensal e lançamento financeiro pelo dinheiro recebido.
+- Compras: listas editáveis com limite, estabelecimento, categorias, catálogo reutilizável, favoritos, código de barras manual, preço-alvo, observações de preço e comparação do último registro por estabelecimento. Quantidade prevista e comprada separadas; conclusão registra somente despesa real. Sem frete presumido.
 - Combustíveis: gasto de combustível, comparação de gasolina/etanol por eficiência real informada.
 - Rotas, viagem, bicicleta, bagagem, energia: registros manuais iniciais, não são sistemas completos.
 - Backup JSON local, tema, configuração de sincronização manual privada, tela Sobre e link de releases. Sem atualização automática nesta versão.
 
-Esta é uma primeira migração parcial, não substitui todos os recursos dos cinco apps. Consulte `docs/MIGRACAO.md`. Preserve os repositórios/ZIPs e os backups de dados dos aplicativos anteriores. Não há importador de formatos legados nesta entrega.
+Esta é uma migração parcial, não substitui todos os recursos dos cinco apps. Consulte `docs/MIGRACAO.md`. Preserve os repositórios/ZIPs e os backups de dados dos aplicativos anteriores. Não há importador de formatos legados nesta entrega.
+
+## Atualização de dados
+
+A alpha.7 migra automaticamente snapshots e backups JSON das alpha.1–6 (schemas 1 a 4) para schema 5. Lançamentos e IDs anteriores são preservados. Itens antigos do orçamento passam a ter categoria Outros, cobertura em dinheiro, sem descontos adicionais e uma ocorrência por período. A reserva planejada começa em zero e a estimativa manual de dias trabalhados em 22; esses parâmetros são editáveis. Os nomes de listas anteriores são preservados; compras antigas concluídas mantêm o total pago e a data do lançamento, sem inventar quantidade real ou histórico de preços. Atualize todos os clientes e a API juntos; faça backup antes.
 
 ## Executar
 
@@ -34,4 +38,4 @@ Domínios solicitados: `https://cicloviajante.iguatama.online` (VPS) e `https://
 
 ## Validação
 
-`npm test` e testes do empacotamento: ver `docs/VALIDACAO.md`. O build real da alpha.3, publicação e instalação em dispositivos ainda precisam ser confirmados.
+`npm test` e testes do empacotamento: ver `docs/VALIDACAO.md`. O build real da alpha.7, publicação e instalação em dispositivos ainda precisam ser confirmados.

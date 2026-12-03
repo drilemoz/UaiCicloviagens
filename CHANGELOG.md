@@ -1,5 +1,21 @@
 # Histórico
 
+## 0.1.0-alpha.7 (versionCode 7)
+
+Compras: listas com limite e estabelecimento, filtros, edição de pendências, catálogo com favoritos, unidades, preço-alvo e código manual; histórico e comparação de preços por estabelecimento, quantidade comprada distinta da planejada, despesa única. Migração para schema 5.
+
+## 0.1.0-alpha.6 (versionCode 6)
+
+Orçamento: edição de itens, categorias, renda com descontos manuais, VA/VR separados de dinheiro, despesas recorrentes por dia e dias trabalhados, reserva planejada, projeções de 3/6/12 meses e migração para schema 4. Preserva os módulos anteriores e o saldo efetivo.
+
+## 0.1.0-alpha.5 (versionCode 5)
+
+Reciclagem: edição de materiais, compradores, histórico de preços, metas persistentes vinculáveis às vendas, relatório mensal, valor estimado do estoque e datas de coleta/venda. Migração automática para schema 3; pesos e valores históricos preservados.
+
+## 0.1.0-alpha.4 (versionCode 4)
+
+Carteiras e reservas, transferência sem receita/despesa artificial, contas a pagar com pagamento vinculado, categorias, extrato filtrável e relatório mensal. Seleção de carteira nas operações integradas. Migração automática schema 1 → 2. Workflow de APK preservado.
+
 ## 0.1.0-alpha.3 (versionCode 3)
 
 Geração de APKs independentes por ABI ARM e universal, validação de assinatura/identidade e publicação direta em GitHub Releases. Sem alterações nos dados ou módulos.

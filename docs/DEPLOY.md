@@ -6,3 +6,5 @@
 4. No app, Mais → Sincronização, escolha servidor e informe a chave. Primeiro dispositivo envia revisão zero; os demais baixam antes de editar. Ambos os domínios devem apontar para o mesmo cluster, banco, coleção e chave. Os clientes não recebem a URI MongoDB. A revisão é verificada atomicamente, com HTTP 409 se outro dispositivo gravar primeiro. Exporte o backup antes de baixar. Não há mesclagem automática nem failover automático. Não use esta API como serviço público multiusuário.
 
 O servidor Express e a função Vercel utilizam o mesmo handler. O PWA usa cache da interface, não da API. Backups JSON não são criptografados; guarde em local privado. A chave não é armazenada no banco local. O limite inicial do snapshot é 800 mil caracteres e 20 mil registros por grupo. O MongoDB real e os endpoints ainda precisam ser testados em implantação. O APK deve conseguir operar sem servidor, mas a compatibilidade com WebView e armazenamento precisa ser testada fisicamente.
+
+Alpha.7: atualize a API e os clientes juntos para schema 5; exporte um backup antes de sincronizar. O servidor usa a mesma rotina de migração dos clientes.
