@@ -1,4 +1,4 @@
-# Matriz de migração — alpha.2 (escopo funcional mantido)
+# Matriz de migração — alpha.3 (escopo funcional mantido)
 
 Originais analisados (preservados em pacote separado):
 

@@ -1,6 +1,6 @@
 import { quantityToKg, calculateMaterialValue, calculateRequiredQuantity } from '../legacy/recycling.js'
 export { calculateRequiredQuantity }
-export const VERSION='0.1.0-alpha.2'
+export const VERSION='0.1.0-alpha.3'
 export const money=n=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(n/100)
 export const day=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
 export const id=()=>globalThis.crypto.randomUUID()

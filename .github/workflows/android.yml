@@ -6,9 +6,15 @@ on:
   pull_request:
 permissions:
   contents: read
+concurrency:
+  group: uaicicloviagem-apk-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      variant: ${{ steps.apk.outputs.variant }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -18,44 +24,101 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Preparar Android SDK 36 (sem pacote tools legado)
-        shell: bash
+      - name: Identificar versão
+        id: meta
+        run: echo "version=$(node -p 'require("./package.json").version')" >> "$GITHUB_OUTPUT"
+      - name: Preparar Android SDK 36
         run: bash scripts/setup-android-sdk.sh
       - name: Instalar dependências
         run: |
           if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
       - run: npm test
+      - run: python3 -m unittest discover -s tests -p "test_*.py"
       - run: npm run build
       - run: npx cap add android
       - run: npm run android:prepare
-      - name: APK de teste
-        working-directory: android
-        run: chmod +x gradlew && ./gradlew :app:assembleDebug --no-daemon
+      - name: Compilar APKs por ABI e universal
+        id: apk
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          ANDROID_KEY_ALIAS: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEY_ALIAS || '' }}
+          ANDROID_KEY_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEY_PASSWORD || '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd android
+          chmod +x gradlew
+          if [[ -n "$ANDROID_KEYSTORE_BASE64$ANDROID_KEYSTORE_PASSWORD$ANDROID_KEY_ALIAS$ANDROID_KEY_PASSWORD" ]]; then
+            : "${ANDROID_KEYSTORE_BASE64:?}" "${ANDROID_KEYSTORE_PASSWORD:?}" "${ANDROID_KEY_ALIAS:?}" "${ANDROID_KEY_PASSWORD:?}"
+            umask 077
+            key="$RUNNER_TEMP/release.jks"
+            trap 'rm -f "$key"' EXIT
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$key"
+            ./gradlew :app:assembleRelease --no-daemon -Pandroid.injected.signing.store.file="$key" -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
+            variant=release
+          else
+            echo '::warning::Sem keystore permanente. APKs debug: podem exigir desinstalação para atualizar.'
+            ./gradlew :app:assembleDebug --no-daemon
+            variant=debug
+          fi
+          echo "variant=$variant" >> "$GITHUB_OUTPUT"
+      - name: Organizar e verificar APKs reais
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          VARIANT: ${{ steps.apk.outputs.variant }}
+        run: |
+          python3 scripts/collect-apks.py "android/app/build/outputs/apk/$VARIANT" apk-output "$VERSION" "$VARIANT"
+          for apk in apk-output/*.apk; do
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$apk"
+            "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | tee "$RUNNER_TEMP/apk-info.txt"
+            grep -F "package: name='alsistemas.uaicicloviagem'" "$RUNNER_TEMP/apk-info.txt"
+            grep -F "versionName='$VERSION'" "$RUNNER_TEMP/apk-info.txt"
+            grep -F "targetSdkVersion:'36'" "$RUNNER_TEMP/apk-info.txt"
+          done
       - uses: actions/upload-artifact@v4
         with:
-          name: UaiCicloviagem-alpha.2-debug
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: UaiCicloviagem-apks
+          path: apk-output/*.apk
+          if-no-files-found: error
+          retention-days: 3
       - uses: actions/upload-artifact@v4
         with:
           name: UaiCicloviagem-package-lock
           path: package-lock.json
-      - name: APK release (opcional, com assinatura configurada)
-        if: github.event_name != 'pull_request'
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then echo 'Sem keystore permanente: APK debug disponível.'; exit 0; fi
-          test -n "$ANDROID_KEYSTORE_PASSWORD" && test -n "$ANDROID_KEY_ALIAS" && test -n "$ANDROID_KEY_PASSWORD"
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
-          chmod 600 "$RUNNER_TEMP/release.jks"
-          cd android
-          ./gradlew :app:assembleRelease --no-daemon -Pandroid.injected.signing.store.file="$RUNNER_TEMP/release.jks" -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
-      - uses: actions/upload-artifact@v4
-        if: github.event_name != 'pull_request'
+          if-no-files-found: error
+  publish:
+    needs: build
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
         with:
-          name: UaiCicloviagem-alpha.2-release
-          path: android/app/build/outputs/apk/release/*.apk
-          if-no-files-found: ignore
+          name: UaiCicloviagem-apks
+          path: apk-output
+      - name: Publicar APKs individuais em GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
+          VARIANT: ${{ needs.build.outputs.variant }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          notes='APKs Android independentes: armeabi-v7a (32 bits), arm64-v8a (64 bits) e universal. Baixe somente um APK.'
+          if [[ "$VARIANT" == debug ]]; then
+            tag="$tag-debug"
+            notes="$notes APKs debug assinados com chave de teste do runner. Atualização pode exigir desinstalação; exporte backup antes."
+          fi
+          shopt -s nullglob
+          apks=(apk-output/*.apk)
+          [[ ${#apks[@]} -eq 3 ]]
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "::error::Release $tag já existe. Incremente a versão antes de publicar; APKs existentes foram preservados."
+            exit 1
+          fi
+          gh release create "$tag" "${apks[@]}" --target "$COMMIT" --title "Uai Cicloviagem $VERSION ($VARIANT)" --notes "$notes" --prerelease
+          gh release view "$tag" --json url,assets

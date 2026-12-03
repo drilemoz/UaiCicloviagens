@@ -1,6 +1,6 @@
 # Uai Cicloviagem
 
-AL Sistemas · `0.1.0-alpha.2` (versionCode 2)
+AL Sistemas · `0.1.0-alpha.3` (versionCode 3)
 
 Central de cicloviagem offline-first. Uma interface Vue 3 / TypeScript / Vite, Android via Capacitor 8 (SDK 36), navegador/PWA, IndexedDB via Dexie. API Node.js, MongoDB Atlas. Identificador `alsistemas.uaicicloviagem`.
 
@@ -22,7 +22,11 @@ Node.js 22. Em uma máquina com internet: `npm install`, `npm test`, `npm run de
 
 ## Android
 
-O CI usa o sdkmanager pré-instalado no runner Ubuntu, sem instalar o pacote legado `tools`. GitHub Actions → Gerar Uai Cicloviagem APK → Run workflow. Gera APK debug para teste e, se configurados os quatro secrets de assinatura, APK release. O debug usa uma chave efêmera do runner; não serve como estratégia de atualização permanente. Secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. Não publique a keystore nem os secrets. Local: `npx cap add android`, `npm run android:prepare`, `cd android && ./gradlew assembleDebug`. Requer JDK 21 e Android SDK 36.
+O CI usa o SDK 36 do runner e gera APKs independentes `armeabi-v7a` (32 bits), `arm64-v8a` (64 bits) e `universal`. GitHub Actions → Gerar Uai Cicloviagem APK → Run workflow na branch main/master. Após validar assinatura, identidade e ABIs, publica os três arquivos `.apk` diretamente em GitHub Releases (pré-lançamento). Os artifacts ZIP continuam disponíveis temporariamente para diagnóstico, não são necessários para instalar.
+
+Com os quatro secrets de assinatura (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`), publica release assinado com chave permanente. Sem nenhum secret, publica uma pré-release `v<versão>-debug` com APKs de teste; uma chave efêmera pode impedir atualização sem desinstalar. Exporte backup antes de desinstalar. Se os secrets estiverem incompletos, falha explicitamente. Nunca publique keystore ou secrets. Releases existentes não são sobrescritas; incremente a versão para nova publicação. Pull requests não publicam releases.
+
+Local: `npx cap add android`, `npm run android:prepare`, `cd android && ./gradlew assembleDebug`. Requer JDK 21 e Android SDK 36. Se não houver bibliotecas nativas, os APKs por ABI poderão ter tamanhos praticamente iguais; compatibilidade também depende da versão mínima Android e WebView.
 
 ## Online
 
@@ -30,4 +34,4 @@ Domínios solicitados: `https://cicloviajante.iguatama.online` (VPS) e `https://
 
 ## Validação
 
-`npm test`: sete testes passaram com Node 22. Ver `docs/VALIDACAO.md`. O ambiente não consegue resolver o registry npm; build web, compilação Android, visual no dispositivo, instalação PWA e comunicação real MongoDB não foram confirmados.
+`npm test` e testes do empacotamento: ver `docs/VALIDACAO.md`. O build real da alpha.3, publicação e instalação em dispositivos ainda precisam ser confirmados.

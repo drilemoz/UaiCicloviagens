@@ -1,16 +1,15 @@
-# Validação — alpha.2
+# Validação — alpha.3
 
-## Diagnóstico do workflow anterior
-O log `UaiCicloviagens-Gerar-Uai-Cicloviagem-APK-1-logs.zip`, etapa 5, mostra que o runner Ubuntu tinha cmdline-tools 20.0. A ação `android-actions/setup-android@v3` baixou cmdline-tools 16.0 e executou `sdkmanager tools`, que falhou com `Warning: Failed to find package 'tools'` e exit code 1. As etapas npm e Gradle não chegaram a rodar.
+A captura da alpha.2 mostra dois artifacts (package-lock e debug) e zero Releases. A compilação debug anterior gerou um artifact de 3,7 MB; a captura não comprova instalação.
 
-## Correção
-O workflow reutiliza sdkmanager do runner, aceita licenças, instala somente platform-tools, platforms;android-36 e build-tools;36.0.0 e verifica arquivos do SDK. O script preserva a falha real de sdkmanager e evita falso erro de SIGPIPE de yes. O build usa npm ci se existir lockfile; caso contrário gera o lockfile com npm install. Versão alpha.2, versionCode 2, ID e domínios inalterados. Link de releases ajustado ao repositório efetivo do log.
+## Alterações
+- Gradle ABI splits: armeabi-v7a, arm64-v8a e universal; versionCode 3, versionName 0.1.0-alpha.3, SDK 36. Mesmo versionCode nas três variantes para distribuição direta, sem Google Play.
+- O coletor lê output-metadata.json real e verifica as três saídas, nomes, estrutura ZIP interna do APK e bibliotecas nativas quando presentes. Não cria APKs por simples duplicação do universal. O CI verifica também assinatura, pacote, versão e target SDK via apksigner/aapt.
+- Publicação em GitHub Releases (pré-release), após testes, com permissão contents:write apenas no job publish e apenas main/master. Sem assinatura permanente, publica a tag de teste com sufixo -debug; com os quatro secrets, publica a tag normal. Não sobrescreve versões existentes. Artifacts temporários continuam como transporte e diagnóstico.
 
-## Testes executados
-- `npm test`: 7/7 aprovados com Node.js 22.16.0.
-- `node --check`: JS/MJS aprovados.
-- Parse JSON/YAML e `bash -n`: aprovados.
-- Simulação do sdkmanager com executável de teste: confirmou licenças e os três pacotes solicitados, sem pacote legado. Não equivale a instalação real do SDK.
-- `npm ping`: EAI_AGAIN no registry npm. Não foi possível gerar lockfile real ou compilar web/Android localmente.
+## Testes locais
+- 7/7 testes Node das regras de negócio.
+- 3/3 testes Python do coletor usando APKs sintéticos (com/sem bibliotecas, saída faltante e ABI incompatível). Não equivalem a APKs instaláveis.
+- Aplicação do patch Gradle em estrutura de teste e repetição idempotente, node --check, YAML e bash -n aprovados.
 
-Pendente: novo workflow real no GitHub, build Vite, APK, testes físicos Android, PWA, MongoDB e implantação web. Sem alterações no esquema de dados ou nos módulos funcionais.
+Pendente: build Gradle/Vite real, confirmação das três saídas e assinatura, publicação no GitHub e instalação física 32/64 bits. Não há Android SDK/Gradle instalado neste ambiente; o package-lock gerado na execução anterior não foi anexado, portanto continua a política npm ci quando disponível ou npm install. A versão mínima Android depende do Capacitor gerado, não apenas da ABI. Sem bibliotecas nativas, as variantes podem ter tamanho similar. Sem mudanças funcionais ou de dados.
