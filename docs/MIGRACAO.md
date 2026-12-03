@@ -1,4 +1,4 @@
-# Matriz de migração — alpha.9
+# Matriz de migração — alpha.10
 
 Originais analisados (preservados em pacote separado):
 
@@ -23,3 +23,5 @@ Alpha.7: adapta os modelos ShoppingList, ShoppingItem e CatalogProduct. Valores 
 Alpha.8: estoque em gramas de gás e mililitros de álcool, entradas por compra ou estoque previamente adquirido e saídas por consumo. Cada compra nova cria uma despesa; o estoque já adquirido não gera gasto. Custo diário usa o preço da última compra, não avaliação contábil do estoque; autonomia usa consumo diário manual. Média de sete dias inclui dias sem registros. Migração schema 5 → 6 sem inferir quantidade ou preço de gastos antigos. Garagem, postos e abastecimentos veiculares detalhados ainda pendentes.
 
 Alpha.9: planejamento de várias viagens em schema 7. Rotas antigas continuam acessíveis em aba independente, sem inferir informações. Ritmo inicial de 50 km/dia editável; orçamento diário inicial copiado da configuração geral ao criar viagem. Cada etapa tem origem, destino, distância em metros, dias explícitos ou arredondamento para cima de distância/ritmo, e custos extras em centavos. Descanso exige dias explícitos. A previsão de chegada conta o primeiro dia como dia 1. Concluir registra a data local e distância planejada, não distância GPS ou despesa efetiva. Alterar os parâmetros recalcula todas as previsões, inclusive as de etapas concluídas. Sem sincronização de mapas, rastreamento ou vinculação de despesas reais por etapa.
+
+Alpha.10: adiciona controle de uma bicicleta, com hodômetro acumulado em metros, componentes com data e quilometragem de instalação, intervalos por distância e dias (zero desativa), revisões e trocas. O prazo reinicia no último serviço registrado. A quilometragem é manual, não derivada das rotas planejadas. Registros anteriores são preservados em aba própria. A manutenção pode criar nova despesa em carteira ou apenas registrar custo já pago; não há vínculo automático com compras ou estoque de peças. Leituras e serviços são mantidos no histórico sem edição ou exclusão nesta versão; componentes com serviço não podem ser excluídos.

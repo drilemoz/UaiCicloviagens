@@ -1,6 +1,6 @@
 import { quantityToKg, calculateMaterialValue, calculateRequiredQuantity } from '../legacy/recycling.js'
 export { calculateRequiredQuantity }
-export const VERSION='0.1.0-alpha.9'
+export const VERSION='0.1.0-alpha.10'
 export const money=n=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(n/100)
 export const day=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
 export const id=()=>globalThis.crypto.randomUUID()
@@ -13,7 +13,7 @@ export function number(raw, decimals=2){
 }
 export const cents=raw=>Math.round(number(raw)*100)
 export function positive(n){if(!Number.isFinite(n)||n<=0)throw Error('O valor deve ser maior que zero.');return n}
-export function fresh(){return {schema:7,settings:{campDaily:{gas:0,ethanol:0},daily:2000,dark:false,budgetReserve:0,budgetWorkDays:22},accounts:[{id:"main",name:"Carteira principal",opening:0,reserve:false}],transfers:[],bills:[],ledger:[],materials:[],buyers:[],priceHistory:[],recyclingGoals:[],collections:[],sales:[],budget:[],purchases:[],shoppingLists:[],catalog:[],shoppingPrices:[],fuels:[],campFuel:[],trips:[],stages:[],routes:[],bike:[],gear:[],energy:[]}}
+export function fresh(){return {schema:8,settings:{campDaily:{gas:0,ethanol:0},daily:2000,dark:false,budgetReserve:0,budgetWorkDays:22},accounts:[{id:"main",name:"Carteira principal",opening:0,reserve:false}],transfers:[],bills:[],ledger:[],materials:[],buyers:[],priceHistory:[],recyclingGoals:[],collections:[],sales:[],budget:[],purchases:[],shoppingLists:[],catalog:[],shoppingPrices:[],fuels:[],campFuel:[],trips:[],stages:[],routes:[],bike:[],bikeReadings:[],bikeParts:[],bikeServices:[],gear:[],energy:[]}}
 export function addLedger(s,{kind,amount,label,source='',date=day(),key=id(),account='main',category='Outros'}){
  if(!s.accounts.some(x=>x.id===account)||!validDate(date)||!str(category)||!['income','expense'].includes(kind)||!Number.isSafeInteger(amount)||amount<=0||!label.trim())throw Error('Lançamento inválido.')
  if(s.ledger.some(x=>x.id===key||(source&&x.source===source)))throw Error('Lançamento já registrado.')
@@ -107,7 +107,7 @@ export function campReport(s,type,date=day()){
  const used7=recent.reduce((a,x)=>a+x.qty,0),last=rows.filter(x=>x.kind==='purchase').at(-1),unitPrice=last?last.amount/last.qty*1000:null;
  return {stock,daily,used7,average7:used7/7,days:daily?stock/daily:null,unitPrice,dailyCost:daily&&last?Math.round(last.amount/last.qty*daily):null,priceDate:last?.date??null,spent:rows.filter(x=>x.kind==='purchase'&&x.date.startsWith(date.slice(0,7)+'-')).reduce((a,x)=>a+x.amount,0)}
 }
-const lists=['accounts','transfers','bills','ledger','materials','buyers','priceHistory','recyclingGoals','collections','sales','budget','purchases','shoppingLists','catalog','shoppingPrices','fuels','campFuel','trips','stages','routes','bike','gear','energy']
+const lists=['accounts','transfers','bills','ledger','materials','buyers','priceHistory','recyclingGoals','collections','sales','budget','purchases','shoppingLists','catalog','shoppingPrices','fuels','campFuel','trips','stages','routes','bike','bikeReadings','bikeParts','bikeServices','gear','energy']
 const integer=(x,min=0)=>Number.isSafeInteger(x)&&x>=min&&x<=1e12
 const str=x=>typeof x==='string'&&x.length>0&&x.length<=300
 const validDate=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&!Number.isNaN(Date.parse(x))&&new Date(x).toISOString().slice(0,10)===x
@@ -123,6 +123,7 @@ export function migrate(s){
  if(s?.schema===4){const purchases=Array.isArray(s.purchases)?s.purchases.map(x=>({...x,measure:'un',category:'Compras',product:'',market:'',...(x.done?{actualQty:null,date:s.ledger?.find(y=>y.source==='purchase:'+x.id)?.date}: {})})):s.purchases;s={...s,schema:5,purchases,shoppingLists:Array.isArray(purchases)?[...new Set(purchases.map(x=>x.list))].map((name,i)=>({id:'legacy-list-'+i,name,budget:0,market:''})):[],catalog:[],shoppingPrices:[]}}
  if(s?.schema===5)s={...s,schema:6,settings:{...s.settings,campDaily:{gas:0,ethanol:0}},campFuel:[]}
  if(s?.schema===6)s={...s,schema:7,trips:[],stages:[]}
+ if(s?.schema===7)s={...s,schema:8,bikeReadings:[],bikeParts:[],bikeServices:[]}
  return s
 }
 export function accountBalances(s){
@@ -195,9 +196,22 @@ export function completeStage(s,key,done,date=day()){const x=s.stages.find(x=>x.
 export function deleteTrip(s,key){if(s.stages.some(x=>x.trip===key))throw Error('Exclua as etapas antes de excluir a viagem.');s.trips=s.trips.filter(x=>x.id!==key)}
 export function tripReport(s,key){const trip=s.trips.find(x=>x.id===key);if(!trip)return null;let distance=0,days=0,cost=0,doneDistance=0,remainingCost=0,remainingDays=0,doneCount=0;const stages=s.stages.filter(x=>x.trip===key).map(x=>{const duration=x.days||Math.ceil(x.distance/trip.pace),estimate=duration*trip.daily+x.extra;distance+=x.distance;days+=duration;cost+=estimate;if(x.status==='done'){doneDistance+=x.distance;doneCount++}else{remainingCost+=estimate;remainingDays+=duration}return {...x,duration,estimate}});if(![distance,days,cost,remainingCost].every(Number.isSafeInteger))throw Error('Planejamento fora do limite.');let arrival=null;if(trip.start&&days){const d=new Date(trip.start+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+days-1);if(Number.isFinite(+d)&&d.getUTCFullYear()<=9999)arrival=d.toISOString().slice(0,10)}return {distance,days,cost,doneDistance,remainingCost,remainingDays,doneCount,stages,arrival,gap:Math.max(0,remainingCost-Math.max(0,summary(s).balance))}}
 
+// Bicycle: manually measured cumulative odometer, never inferred from planned routes.
+const bikeReadingValid=x=>integer(x.meters)&&dated(x)&&optionalText(x.note)
+const componentValid=x=>str(x.name)&&integer(x.installedMeters)&&validDate(x.installedDate)&&integer(x.intervalMeters)&&integer(x.intervalDays)&&x.intervalDays<=36500&&optionalText(x.note)
+const serviceValid=x=>str(x.component)&&['review','replace'].includes(x.kind)&&integer(x.meters)&&dated(x)&&integer(x.amount)&&typeof x.charged==='boolean'&&(!x.charged||x.amount>0)&&optionalText(x.note)
+const dateOrder=(a,b)=>a.date.localeCompare(b.date)||a.meters-b.meters
+export function bikeOdometer(s){return Math.max(0,...s.bikeReadings.map(x=>x.meters))}
+function checkBikeTimeline(s){const rows=[...s.bikeReadings,...s.bikeParts.map(x=>({date:x.installedDate,meters:x.installedMeters})),...s.bikeServices].sort(dateOrder);for(let i=1;i<rows.length;i++)if(rows[i].meters<rows[i-1].meters)throw Error('Quilometragem incompatível com a ordem das datas.');if(rows.some(x=>x.meters>bikeOdometer(s)))throw Error('Registre primeiro a leitura do hodômetro.')}
+export function addBikeReading(s,{key=id(),meters,date=day(),note=''}){const row={id:key,meters,date,note:String(note).trim()};if(!str(key)||!bikeReadingValid(row)||s.bikeReadings.some(x=>x.id===key))throw Error('Leitura inválida ou duplicada.');checkBikeTimeline({...s,bikeReadings:[...s.bikeReadings,row]});s.bikeReadings.push(row)}
+export function saveBikePart(s,{key=id(),name,installedMeters,installedDate=day(),intervalMeters=0,intervalDays=0,note=''}){const old=s.bikeParts.find(x=>x.id===key);const row={id:key,name:String(name??'').trim(),installedMeters,installedDate,intervalMeters,intervalDays,note:String(note).trim()};if(!str(key)||!componentValid(row)||row.installedMeters>bikeOdometer(s))throw Error('Componente inválido. Confira a leitura e os intervalos.');if(old&&s.bikeServices.some(x=>x.component===key)&&(old.installedMeters!==installedMeters||old.installedDate!==installedDate))throw Error('Instalação com histórico não pode ser alterada.');const parts=[...s.bikeParts.filter(x=>x.id!==key),row];checkBikeTimeline({...s,bikeParts:parts});if(old)Object.assign(old,row);else s.bikeParts.push(row)}
+export function recordBikeService(s,{key=id(),component,kind='review',meters,date=day(),amount=0,charged=false,account='main',note=''}){const part=s.bikeParts.find(x=>x.id===component);const row={id:key,component,kind,meters,date,amount,charged,note:String(note).trim()};if(!str(key)||!part||!serviceValid(row)||date<part.installedDate||meters<part.installedMeters||meters>bikeOdometer(s)||s.bikeServices.some(x=>x.id===key))throw Error('Manutenção inválida. Confira componente, data e quilometragem.');checkBikeTimeline({...s,bikeServices:[...s.bikeServices,row]});if(charged)addLedger(s,{kind:'expense',amount,label:'Manutenção: '+part.name,source:'bike-service:'+key,account,date,category:'Manutenção'});s.bikeServices.push(row)}
+export function deleteBikePart(s,key){if(s.bikeServices.some(x=>x.component===key))throw Error('Componente com histórico não pode ser excluído.');s.bikeParts=s.bikeParts.filter(x=>x.id!==key)}
+export function bikeReport(s,date=day()){if(!validDate(date))throw Error('Data inválida.');const meters=bikeOdometer(s);const parts=s.bikeParts.map(p=>{const last=s.bikeServices.filter(x=>x.component===p.id).sort(dateOrder).at(-1);const since=last?.meters??p.installedMeters,baseDate=last?.date??p.installedDate;const elapsed=Math.max(0,Math.floor((Date.parse(date)-Date.parse(baseDate))/86400000));const remainingMeters=p.intervalMeters?p.intervalMeters-(meters-since):null,remainingDays=p.intervalDays?p.intervalDays-elapsed:null;const due=(remainingMeters!==null&&remainingMeters<=0)||(remainingDays!==null&&remainingDays<=0);return {...p,last,usedMeters:meters-since,remainingMeters,remainingDays,due}});return {meters,parts,due:parts.filter(x=>x.due).length,cost:s.bikeServices.reduce((a,x)=>a+x.amount,0),charged:s.bikeServices.filter(x=>x.charged).reduce((a,x)=>a+x.amount,0)}}
+
 export function validate(s){
  s=migrate(s);
- if(!s||s.schema!==7||!s.settings||!integer(s.settings.daily)||typeof s.settings.dark!=='boolean'||!integer(s.settings.budgetReserve)||!integer(s.settings.budgetWorkDays)||s.settings.budgetWorkDays>31)throw Error('Backup incompatível.')
+ if(!s||s.schema!==8||!s.settings||!integer(s.settings.daily)||typeof s.settings.dark!=='boolean'||!integer(s.settings.budgetReserve)||!integer(s.settings.budgetWorkDays)||s.settings.budgetWorkDays>31)throw Error('Backup incompatível.')
  for(const l of lists){if(!Array.isArray(s[l])||s[l].length>20000||s[l].some(x=>!x||!str(x.id))||new Set(s[l].map(x=>x.id)).size!==s[l].length)throw Error('Registros inválidos: '+l)}
  if(!s.accounts.some(x=>x.id==='main'&&!x.reserve)||s.accounts.some(x=>!str(x.name)||x.name.length>50||!Number.isSafeInteger(x.opening)||!integer(Math.abs(x.opening))||typeof x.reserve!=='boolean')||new Set(s.accounts.map(x=>x.name.toLocaleLowerCase('pt-BR'))).size!==s.accounts.length)throw Error('Carteiras inválidas.')
  const accounts=new Set(s.accounts.map(x=>x.id));
@@ -225,6 +239,10 @@ export function validate(s){
  for(const t of Object.keys(campTypes))campBalance(s.campFuel.filter(x=>x.type===t))
  if(s.trips.some(x=>!tripValid(x))||s.stages.some(x=>!stageValid(x)||!s.trips.some(t=>t.id===x.trip)))throw Error('Planejamento de viagem inválido.')
  for(const t of s.trips)tripReport(s,t.id)
+ if(s.bikeReadings.some(x=>!bikeReadingValid(x))||s.bikeParts.some(x=>!componentValid(x))||s.bikeServices.some(x=>!serviceValid(x)))throw Error('Bicicleta: registros inválidos.')
+ const bikeParts=new Map(s.bikeParts.map(x=>[x.id,x])),bikeServices=new Map(s.bikeServices.map(x=>[x.id,x])),bikeLedger=new Map(s.ledger.filter(x=>x.source.startsWith('bike-service:')).map(x=>[x.source.slice(13),x]));
+ if(s.bikeServices.some(x=>{const p=bikeParts.get(x.component),l=bikeLedger.get(x.id);return !p||x.date<p.installedDate||x.meters<p.installedMeters||(x.charged?(!l||l.amount!==x.amount||l.date!==x.date||l.kind!=='expense'||l.category!=='Manutenção'):!!l)})||[...bikeLedger.keys()].some(k=>!bikeServices.get(k)?.charged))throw Error('Bicicleta: manutenção ou despesa vinculada inválida.')
+ checkBikeTimeline(s);
  for(const l of ['routes','bike','gear','energy'])if(s[l].some(x=>!str(x.name)||typeof x.note!=='string'||!Number.isFinite(x.value)||x.value<0||!dated(x)))throw Error('Registro inválido: '+l)
  if(JSON.stringify(s).length>800000)throw Error('Base excede limite desta versão; exporte um backup.')
  return s

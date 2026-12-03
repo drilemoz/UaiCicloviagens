@@ -1,5 +1,9 @@
 # Histórico
 
+## 0.1.0-alpha.10 (versionCode 10)
+
+Bicicleta: hodômetro manual acumulado, componentes, revisões por km e dias, histórico de trocas e manutenção, lançamento financeiro opcional sem duplicação quando já registrado. Migração schema 8, anotações antigas preservadas.
+
 ## 0.1.0-alpha.9 (versionCode 9)
 
 Planejamento de viagens offline: várias viagens, etapas ordenáveis, origem/destino, distância, ritmo, duração manual ou estimada, descanso, orçamento por trecho, data de chegada, conclusão e reabertura, previsão restante comparada com saldo disponível. Rotas antigas preservadas. Migração para schema 7.
